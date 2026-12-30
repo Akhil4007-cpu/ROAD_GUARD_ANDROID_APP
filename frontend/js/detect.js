@@ -33,12 +33,15 @@ function emitCameraState(running) {
     window.dispatchEvent(new CustomEvent("rg:camera-state", { detail: { running } }));
 }
 
+const MAX_PREVIEW_DIM = 480;
+
 function ensureCanvasSizes(vw, vh) {
     if (vw === lastVideoW && vh === lastVideoH) return;
     lastVideoW = vw;
     lastVideoH = vh;
-    view.width = vw;
-    view.height = vh;
+    const scale = Math.min(1, MAX_PREVIEW_DIM / Math.max(vw, vh));
+    view.width = Math.max(1, Math.round(vw * scale));
+    view.height = Math.max(1, Math.round(vh * scale));
     photo.width = Math.min(640, vw);
     photo.height = Math.max(1, Math.round((vh * photo.width) / vw));
 }
@@ -77,8 +80,10 @@ async function loop(active) {
     ensureCanvasSizes(vw, vh);
 
     const { tensor, scale, left, top } = prepare(vw, vh);
+    const drawScaleX = view.width / vw;
+    const drawScaleY = view.height / vh;
     photoContext.drawImage(video, 0, 0, photo.width, photo.height);
-    screen.drawImage(video, 0, 0);
+    screen.drawImage(video, 0, 0, view.width, view.height);
 
     const output = await session.run({ [session.inputNames[0]]: tensor });
     if (stream !== active) return;
@@ -88,15 +93,15 @@ async function loop(active) {
     report(found, photo);
 
     if (found.length) {
-        screen.lineWidth = 3;
+        screen.lineWidth = 2;
         screen.strokeStyle = "#f97316";
         screen.fillStyle = "#f97316";
-        screen.font = "20px sans-serif";
+        screen.font = "14px sans-serif";
         for (const d of found) {
-            const x = (d.x - left) / scale;
-            const y = (d.y - top) / scale;
-            screen.strokeRect(x, y, d.width / scale, d.height / scale);
-            screen.fillText(`${d.label} ${Math.round(d.score * 100)}%`, x, Math.max(20, y - 6));
+            const x = ((d.x - left) / scale) * drawScaleX;
+            const y = ((d.y - top) / scale) * drawScaleY;
+            screen.strokeRect(x, y, (d.width / scale) * drawScaleX, (d.height / scale) * drawScaleY);
+            screen.fillText(`${d.label} ${Math.round(d.score * 100)}%`, x, Math.max(14, y - 4));
         }
     }
 
@@ -110,6 +115,7 @@ async function loop(active) {
 function stop() {
     stream?.getTracks().forEach((track) => track.stop());
     stream = null;
+    view.classList.remove("is-active", "is-large");
     toggle.textContent = "Start camera";
     status.textContent = "Camera is off.";
     emitCameraState(false);
@@ -120,9 +126,13 @@ async function start() {
     status.textContent = "Loading model…";
     try {
         session ??= await ort.InferenceSession.create("models/pothole.onnx");
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+        stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: "environment", width: { ideal: 640 }, height: { ideal: 480 } },
+            audio: false,
+        });
         video.srcObject = stream;
         await video.play();
+        view.classList.add("is-active");
         toggle.textContent = "Stop camera";
         emitCameraState(true);
         loop(stream).catch((error) => {

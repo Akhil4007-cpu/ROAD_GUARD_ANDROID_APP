@@ -5,7 +5,7 @@
  */
 
 import { fetchRoadIncidents } from "./api.js";
-import { ROAD_DAMAGE_REFRESH_MS } from "./config.js";
+import { NEEDS_API_URL, ROAD_DAMAGE_REFRESH_MS } from "./config.js";
 
 const WARN_DISTANCE_M = 200;
 const ADVISORY_DISTANCE_M = 150;
@@ -40,7 +40,7 @@ function placeReports() {
 }
 
 async function refreshReportsFallback() {
-    if (sharedFeedActive) return;
+    if (sharedFeedActive || NEEDS_API_URL) return;
     try {
         reports = (await fetchRoadIncidents()).incidents ?? [];
         placeReports();

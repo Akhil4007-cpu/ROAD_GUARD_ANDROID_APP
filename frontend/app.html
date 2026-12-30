@@ -79,7 +79,12 @@
                 <section class="card">
                     <h3 class="card-title">Camera reports</h3>
                     <label>Report password <input type="password" id="report-token" autocomplete="off"></label>
-                    <label>Backend URL (optional, for APK) <input type="url" id="api-url-input" placeholder="https://your-backend.example.com" autocomplete="off"></label>
+                    <label for="api-url-input">Backend URL (for phone/APK)</label>
+                    <div class="api-url-row">
+                        <input type="url" id="api-url-input" placeholder="http://192.168.1.5:8000" autocomplete="off" inputmode="url">
+                        <button type="button" id="api-url-save" class="btn-primary">Save</button>
+                    </div>
+                    <p id="api-url-current" class="card-note"></p>
                     <p id="status" class="card-note" role="status">Camera is off.</p>
                 </section>
                 <!-- Selected location -->

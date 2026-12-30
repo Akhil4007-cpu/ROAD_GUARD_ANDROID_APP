@@ -43,7 +43,7 @@ class Settings(BaseSettings):
     supabase_bucket: str = "evidence"
     # Lets a phone send detection reports. Empty disables the endpoint.
     report_token: str = Field(default="", repr=False)
-    cors_origins: str = "http://localhost:5500,http://127.0.0.1:5500"
+    cors_origins: str = "http://localhost:5500,http://127.0.0.1:5500,https://localhost,capacitor://localhost"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
     # Location search (OpenStreetMap Nominatim).

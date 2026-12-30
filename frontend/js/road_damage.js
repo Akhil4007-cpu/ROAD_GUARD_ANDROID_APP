@@ -16,6 +16,7 @@ import {
     postVehiclePosition,
 } from "./api.js";
 import {
+    NEEDS_API_URL,
     ROAD_DAMAGE_REFRESH_MS,
     VEHICLE_POSITION_MIN_MS,
     VEHICLE_POSITION_TOKEN,
@@ -226,6 +227,10 @@ async function forwardPosition() {
 }
 
 export async function refreshRoadDamage() {
+    if (NEEDS_API_URL) {
+        setMessage("Set Backend URL in Details to sync road damage.", "info");
+        return;
+    }
     try {
         const [status, incidentsBody, hotspotsBody] = await Promise.all([
             fetchRoadDamageStatus(),

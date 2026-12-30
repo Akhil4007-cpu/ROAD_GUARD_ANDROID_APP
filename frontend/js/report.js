@@ -33,7 +33,9 @@ let activeRideId = null;
 
 if (token) {
     token.value = localStorage.getItem("rg-report-token") ?? "";
-    token.addEventListener("change", () => localStorage.setItem("rg-report-token", token.value.trim()));
+    const saveToken = () => localStorage.setItem("rg-report-token", token.value.trim());
+    token.addEventListener("input", saveToken);
+    token.addEventListener("change", saveToken);
 }
 
 window.addEventListener("rg:gps-position", (event) => {

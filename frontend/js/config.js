@@ -3,7 +3,7 @@
  */
 
 /** Base URL of the FastAPI backend. Must be listed in the backend's CORS_ORIGINS. */
-export const API_BASE_URL = (() => {
+export function getSavedApiUrl() {
     try {
         const override = globalThis.localStorage?.getItem("rg-api-url")?.trim();
         if (override && /^https?:\/\//i.test(override)) {
@@ -12,8 +12,28 @@ export const API_BASE_URL = (() => {
     } catch {
         // Ignore storage errors (private mode, restricted WebView).
     }
+    return "";
+}
+
+/** True when running inside the Capacitor Android APK WebView without a saved backend URL. */
+export const IS_NATIVE_APP = (() => {
+    try {
+        if (globalThis.Capacitor?.isNativePlatform?.()) return true;
+        const proto = globalThis.location?.protocol ?? "";
+        const host = globalThis.location?.hostname ?? "";
+        return proto === "capacitor:" || (proto === "https:" && host === "localhost");
+    } catch {
+        return false;
+    }
+})();
+
+export const NEEDS_API_URL = IS_NATIVE_APP && !getSavedApiUrl();
+
+export const API_BASE_URL = (() => {
+    const saved = getSavedApiUrl();
+    if (saved) return saved;
     // Served from a remote host (for example a Preview proxy): call the API on the same origin.
-    // Local development keeps calling the backend directly at 127.0.0.1:8000.
+    // Local desktop development keeps calling the backend directly at 127.0.0.1:8000.
     const host = globalThis.location?.hostname ?? "";
     const local = host === "localhost" || host === "127.0.0.1" || host === "";
     return local ? "http://127.0.0.1:8000" : globalThis.location.origin;

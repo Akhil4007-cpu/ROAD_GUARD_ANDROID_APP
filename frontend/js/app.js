@@ -5,7 +5,7 @@
  * road-analysis controllers, and keeps the backend status indicator current.
  */
 
-import { API_BASE_URL, HEALTH_REFRESH_MS } from "./config.js";
+import { API_BASE_URL, HEALTH_REFRESH_MS, NEEDS_API_URL } from "./config.js";
 import { fetchHealth } from "./api.js";
 import { GPS_STATE, getGpsSnapshot, recentre, startTracking, stopTracking } from "./gps.js";
 import { initRouteControls } from "./route.js";
@@ -28,6 +28,10 @@ function setStatus(state, message) {
 }
 
 async function refreshHealth() {
+    if (NEEDS_API_URL) {
+        setStatus("is-error", "Tap to set Backend URL in Details");
+        return;
+    }
     setStatus("is-checking", "Checking backend…");
     const { state, message } = await fetchHealth();
     setStatus(state === "healthy" ? "is-healthy" : "is-error", message);
@@ -135,29 +139,64 @@ function initGpsControls() {
 
 /* ---------- Start-up ---------- */
 
-apiUrlLabel.textContent = API_BASE_URL;
+apiUrlLabel.textContent = NEEDS_API_URL ? "Not set (open Details)" : API_BASE_URL;
 
 const apiUrlInput = document.getElementById("api-url-input");
+const apiUrlSave = document.getElementById("api-url-save");
+const apiUrlCurrent = document.getElementById("api-url-current");
+
+function normalizeBackendUrl(raw) {
+    let val = (raw ?? "").trim().replace(/\/+$/, "");
+    if (!val) return "";
+    if (!/^https?:\/\//i.test(val)) {
+        // Default to http:// for LAN IPs/localhost/ports, https:// for domains.
+        const isLocalOrIp = /^(localhost|\d{1,3}(\.\d{1,3}){3})(:\d+)?(\/|$)/i.test(val);
+        val = `${isLocalOrIp ? "http" : "https"}://${val}`;
+    }
+    return val;
+}
+
+function saveBackendUrl() {
+    const normalized = normalizeBackendUrl(apiUrlInput?.value);
+    try {
+        if (normalized) localStorage.setItem("rg-api-url", normalized);
+        else localStorage.removeItem("rg-api-url");
+    } catch {
+        // Ignore storage errors.
+    }
+    window.location.reload();
+}
+
 if (apiUrlInput) {
     try {
         apiUrlInput.value = localStorage.getItem("rg-api-url") ?? "";
     } catch {
         apiUrlInput.value = "";
     }
-    apiUrlInput.addEventListener("change", () => {
-        const val = apiUrlInput.value.trim().replace(/\/+$/, "");
-        try {
-            if (val && /^https?:\/\//i.test(val)) {
-                localStorage.setItem("rg-api-url", val);
-            } else {
-                localStorage.removeItem("rg-api-url");
-            }
-        } catch {
-            // Ignore storage errors.
+    if (apiUrlCurrent) {
+        apiUrlCurrent.textContent = NEEDS_API_URL
+            ? "No backend URL set yet. Enter your server or laptop LAN URL and tap Save."
+            : `Connected target: ${API_BASE_URL}`;
+    }
+    apiUrlSave?.addEventListener("click", saveBackendUrl);
+    apiUrlInput.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+            event.preventDefault();
+            saveBackendUrl();
         }
-        window.location.reload();
     });
 }
+
+// One-tap shortcut: tapping the backend status pill opens Details on phone view.
+statusBox?.addEventListener("click", () => {
+    const panels = document.querySelector(".side-panels");
+    const menu = document.getElementById("drive-menu");
+    if (panels && menu && !panels.classList.contains("is-open")) {
+        panels.classList.add("is-open");
+        menu.setAttribute("aria-expanded", "true");
+        apiUrlInput?.focus();
+    }
+});
 
 // The map is created once by search.js, which owns the map notice.
 

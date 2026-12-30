@@ -17,8 +17,32 @@ html, body.drive { height: 100%; margin: 0; overflow: hidden; }
 .drive .card-alert[aria-labelledby="alert-title"]:has(#alert-text[data-level="high"]) { background: #7f1d1de6; border: 2px solid #f87171; border-radius: 12px; padding: 10px 12px; }
 .drive #alert-text[data-level="medium"] { color: #fde68a; }
 .drive .card-alert[aria-labelledby="alert-title"]:has(#alert-text[data-level="medium"]) { background: #78350fe6; border: 2px solid #fbbf24; border-radius: 12px; padding: 10px 12px; }
-.drive .pip { position: fixed; z-index: 1150; left: 8px; bottom: calc(156px + env(safe-area-inset-bottom)); width: 38vw; max-width: 220px; border: 2px solid #38bdf8; border-radius: 12px; background: #000; }
-.drive .pip.is-large { width: calc(100vw - 20px); max-width: 640px; }
+.drive .pip {
+    display: none;
+    position: fixed;
+    z-index: 1150;
+    left: 8px;
+    bottom: calc(164px + env(safe-area-inset-bottom));
+    width: 120px;
+    height: 160px;
+    max-width: 34vw;
+    max-height: 24vh;
+    object-fit: cover;
+    border: 2px solid #38bdf8;
+    border-radius: 12px;
+    background: #000;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+}
+.drive .pip.is-active { display: block; }
+.drive .pip.is-large {
+    width: calc(100vw - 24px);
+    height: auto;
+    max-width: 420px;
+    max-height: 45vh;
+    object-fit: contain;
+}
+.drive .api-url-row { display: flex; gap: 6px; margin-top: 4px; }
+.drive .api-url-row input { flex: 1; min-width: 0; }
 .drive .toast { position: fixed; z-index: 1150; right: 8px; bottom: calc(156px + env(safe-area-inset-bottom)); max-width: 50vw; margin: 0; padding: 4px 8px; border-radius: 8px; background: #0b1120e6; font-size: .8rem; }
 .drive .toast:empty { display: none; }
 .drive .dock { position: fixed; z-index: 1300; left: 0; right: 0; bottom: 0; display: flex; gap: 8px; padding: 10px 8px calc(10px + env(safe-area-inset-bottom)); background: #0b1120; }
