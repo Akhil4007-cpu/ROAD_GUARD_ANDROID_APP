@@ -1,0 +1,93 @@
+"""
+Evidence images for confirmed road-damage observations.
+
+Only a single JPEG per confirmed observation is saved. Continuous video is never
+stored. Files are named with a random token, so names never collide and no file
+is overwritten. Clients receive only the evidence filename, never the full
+filesystem path, and the evidence folder is not served by any public route.
+
+Retention: when the folder holds more than ``evidence_max_files`` images, the
+oldest are deleted first. This keeps storage bounded.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import re
+import secrets
+from pathlib import Path
+from typing import Any
+
+from app.config import Settings
+
+logger = logging.getLogger(__name__)
+
+_FILENAME_RE = re.compile(r"^[a-f0-9]{24}\.jpg$")
+
+
+class EvidenceError(RuntimeError):
+    """Raised when an evidence image cannot be saved. Messages are user-safe."""
+
+
+class EvidenceStore:
+    def __init__(self, settings: Settings) -> None:
+        self._dir = settings.evidence_dir
+        self._max_files = settings.evidence_max_files
+        self._quality = settings.evidence_jpeg_quality
+
+    @property
+    def directory(self) -> Path:
+        return self._dir
+
+    def save(self, image: Any) -> str:
+        """Write one BGR frame as a JPEG and return its filename.
+
+        Raises:
+            EvidenceError: If encoding or writing fails.
+        """
+        import cv2
+
+        self._dir.mkdir(parents=True, exist_ok=True)
+        filename = f"{secrets.token_hex(12)}.jpg"
+        path = self._dir / filename
+        ok, buffer = cv2.imencode(".jpg", image, [int(cv2.IMWRITE_JPEG_QUALITY), self._quality])
+        if not ok:
+            raise EvidenceError("The evidence image could not be encoded.")
+        try:
+            with open(path, "xb") as handle:  # 'x' refuses to overwrite an existing file
+                handle.write(buffer.tobytes())
+        except OSError:
+            logger.error("Could not write evidence image")
+            raise EvidenceError("The evidence image could not be saved.") from None
+        self.enforce_retention()
+        return filename
+
+    def resolve(self, filename: str) -> Path | None:
+        """Return the full path for a known evidence filename, or None.
+
+        Only names matching the generated pattern are accepted, so this cannot be used to
+        read arbitrary files.
+        """
+        if not _FILENAME_RE.match(filename or ""):
+            return None
+        path = self._dir / filename
+        return path if path.is_file() else None
+
+    def enforce_retention(self) -> int:
+        """Delete the oldest images beyond the configured limit. Returns how many were removed."""
+        if not self._dir.is_dir():
+            return 0
+        files = [p for p in self._dir.iterdir() if p.is_file() and _FILENAME_RE.match(p.name)]
+        excess = len(files) - self._max_files
+        if excess <= 0:
+            return 0
+        files.sort(key=lambda p: p.stat().st_mtime)
+        removed = 0
+        for path in files[:excess]:
+            try:
+                os.remove(path)
+                removed += 1
+            except OSError:
+                logger.warning("Could not remove old evidence file")
+        return removed

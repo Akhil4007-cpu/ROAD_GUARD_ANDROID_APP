@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="RoadGuard AI - AI-based road risk prediction and safety alert system.">
+    <title>RoadGuard AI</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b1120'/%3E%3Ctext x='16' y='21' font-size='13' font-family='sans-serif' font-weight='700' text-anchor='middle' fill='%2338bdf8'%3ERG%3C/text%3E%3C/svg%3E">
+    <!-- Leaflet 1.9.4 from unpkg, pinned with Subresource Integrity hashes -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+          integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+          crossorigin="">
+    <link rel="stylesheet" href="css/style.css">
+    <!-- Leaflet loads before the modules below, so the global `L` is available to them. -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+            integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+            crossorigin=""></script>
+</head>
+<body>
+    <div class="app">
+        <!-- Header: branding, navigation and backend status -->
+        <header class="topbar">
+            <div class="brand">
+                <div class="logo-placeholder" aria-hidden="true">RG</div>
+                <span class="brand-name">RoadGuard AI</span>
+            </div>
+            <nav class="main-nav" aria-label="Main navigation">
+                <a href="#" class="nav-link is-active" aria-current="page">Map</a>
+                <span class="nav-link is-disabled" title="Use the Route panel">Route</span>
+                <span class="nav-link is-disabled" title="Coming in a later stage">Alerts</span>
+                <span class="nav-link is-disabled" title="Coming in a later stage">Rides</span>
+            </nav>
+            <div class="backend-status" id="backend-status" role="status" aria-live="polite">
+                <span class="status-dot" aria-hidden="true"></span>
+                <span id="status-text">Checking backend…</span>
+            </div>
+        </header>
+
+        <main class="layout">
+            <section class="map-panel" aria-label="Map and location search">
+                <!-- Location search -->
+                <div class="search-panel">
+                    <form id="search-form" class="search-form" role="search" novalidate>
+                        <label for="location-input" class="sr-only">Search for a location</label>
+                        <div class="search-field">
+                            <input
+                                id="location-input"
+                                class="search-input"
+                                type="search"
+                                name="q"
+                                placeholder="Search a place, e.g. Gachibowli, Hyderabad"
+                                autocomplete="off"
+                                spellcheck="false"
+                                maxlength="200"
+                                role="combobox"
+                                aria-autocomplete="list"
+                                aria-expanded="false"
+                                aria-controls="search-results"
+                                aria-describedby="search-message">
+                            <ul id="search-results" class="results" role="listbox" aria-label="Search results" hidden></ul>
+                        </div>
+                        <button type="submit" id="search-button" class="btn-primary">Search</button>
+                    </form>
+                    <p id="search-message" class="search-message" role="status" aria-live="polite"></p>
+                </div>
+
+                <!-- Interactive map (Leaflet + OpenStreetMap) -->
+                <div class="map-frame">
+                    <div id="map" class="map" role="region" aria-label="Interactive map"></div>
+                    <div id="map-notice" class="map-notice" role="status" hidden></div>
+                </div>
+            </section>
+
+            <aside class="side-panels">
+                <!-- Selected location -->
+                <section class="card" aria-labelledby="selected-title">
+                    <h3 id="selected-title" class="card-title">Selected location</h3>
+                    <div id="selected-empty" class="card-note">Search for a place and select a result to see its details.</div>
+                    <dl id="selected-details" class="location-details" hidden>
+                        <dt>Name</dt>
+                        <dd id="selected-name">—</dd>
+                        <dt>Address</dt>
+                        <dd id="selected-address">—</dd>
+                        <dt>Latitude</dt>
+                        <dd id="selected-lat">—</dd>
+                        <dt>Longitude</dt>
+                        <dd id="selected-lng">—</dd>
+                    </dl>
+                </section>
+
+                <!-- GPS tracking (Stage 3) -->
+                <section class="card" aria-labelledby="gps-title">
+                    <h3 id="gps-title" class="card-title">Live position</h3>
+                    <p id="gps-status" class="gps-status is-idle" role="status" aria-live="polite">Tracking is off</p>
+                    <dl class="location-details">
+                        <dt>Latitude</dt>
+                        <dd id="gps-lat">—</dd>
+                        <dt>Longitude</dt>
+                        <dd id="gps-lng">—</dd>
+                        <dt>Accuracy</dt>
+                        <dd id="gps-accuracy">—</dd>
+                    </dl>
+                    <div class="button-row">
+                        <button type="button" id="gps-start" class="btn-primary">Start tracking</button>
+                        <button type="button" id="gps-stop" class="btn-secondary" disabled>Stop tracking</button>
+                        <button type="button" id="gps-recentre" class="btn-secondary" disabled>Recentre</button>
+                    </div>
+                    <p id="gps-message" class="card-note" role="status" aria-live="polite"></p>
+                </section>
+
+                <!-- Route (Stage 3) -->
+                <section class="card" aria-labelledby="route-title">
+                    <h3 id="route-title" class="card-title">Route</h3>
+                    <p class="card-note">Destination: <strong id="route-destination">None</strong></p>
+                    <div class="button-row">
+                        <button type="button" id="route-button" class="btn-primary" disabled>Calculate route</button>
+                    </div>
+                    <dl id="route-summary" class="location-details" hidden>
+                        <dt>Distance</dt>
+                        <dd id="route-distance">—</dd>
+                        <dt>Est. duration</dt>
+                        <dd id="route-duration">—</dd>
+                    </dl>
+                    <p id="route-message" class="route-message" role="status" aria-live="polite"></p>
+                </section>
+
+                <!-- Ride session (Stage 3) -->
+                <section class="card" aria-labelledby="ride-title">
+                    <h3 id="ride-title" class="card-title">Ride</h3>
+                    <p id="ride-status" class="ride-status">No ride in progress</p>
+                    <div class="button-row">
+                        <button type="button" id="ride-start" class="btn-primary">Start ride</button>
+                        <button type="button" id="ride-end" class="btn-secondary" disabled>End ride</button>
+                        <button type="button" id="ride-cancel" class="btn-danger" disabled>Cancel</button>
+                    </div>
+                    <p id="ride-message" class="ride-message" role="status" aria-live="polite"></p>
+                </section>
+
+                <!-- Road geometry analysis (Stage 4) -->
+                <section class="card card-alert" aria-labelledby="analysis-title">
+                    <h3 id="analysis-title" class="card-title">Road analysis</h3>
+                    <p class="card-note">Advisory based on road shape and OpenStreetMap junction data. Not a crash-risk prediction.</p>
+                    <div class="button-row">
+                        <button type="button" id="analysis-button" class="btn-primary">Analyse road</button>
+                    </div>
+                    <label class="toggle-row">
+                        <input type="checkbox" id="analysis-toggle" checked>
+                        <span>Show analysis markers on map</span>
+                    </label>
+                    <p id="analysis-message" class="analysis-message" role="status" aria-live="polite"></p>
+                    <div id="analysis-summary" hidden>
+                        <p id="analysis-advisory" class="analysis-advisory">—</p>
+                        <ul id="analysis-list" class="feature-list" aria-label="Road features"></ul>
+                        <div id="analysis-detail" class="feature-detail" aria-live="polite" hidden></div>
+                        <ul id="analysis-notes" class="analysis-notes"></ul>
+                        <p id="analysis-disclaimer" class="analysis-disclaimer"></p>
+                    </div>
+                </section>
+
+                <!-- Camera-based road-damage detection (Stage 6) -->
+                <section class="card" aria-labelledby="rd-title">
+                    <h3 id="rd-title" class="card-title">Road damage (camera)</h3>
+                    <p class="card-note">Potholes, cracks and manholes from a front-mounted camera. Detections are unverified until an administrator confirms them.</p>
+                    <p id="rd-camera-status" class="rd-status" data-state="stopped">Camera: checking…</p>
+                    <p id="rd-model-status" class="rd-status" data-state="missing">Model: checking…</p>
+                    <p id="rd-detection-status" class="rd-muted">Detection is not running</p>
+                    <div class="button-row">
+                        <button type="button" id="rd-refresh" class="btn-secondary">Refresh</button>
+                    </div>
+                    <label class="toggle-row">
+                        <input type="checkbox" id="rd-toggle" checked>
+                        <span>Show road damage on map</span>
+                    </label>
+                    <p id="rd-message" class="rd-message" role="status" aria-live="polite"></p>
+                    <h4 class="traffic-heading">Recent detections</h4>
+                    <ul id="rd-detections" class="rd-list"></ul>
+                    <h4 class="traffic-heading">Incidents</h4>
+                    <ul id="rd-incidents" class="rd-list"></ul>
+                    <div id="rd-incident-detail" class="rd-detail" aria-live="polite" hidden></div>
+                    <h4 class="traffic-heading">Hotspots</h4>
+                    <ul id="rd-hotspots" class="rd-list"></ul>
+                </section>
+
+                <!-- Live traffic (optional TomTom integration) -->
+                <section class="card" aria-labelledby="traffic-title">
+                    <h3 id="traffic-title" class="card-title">Live traffic</h3>
+                    <p class="card-note">Speed and incidents along the calculated route. Needs a TomTom key on the server.</p>
+                    <div class="button-row">
+                        <button type="button" id="traffic-button" class="btn-primary">Check traffic</button>
+                    </div>
+                    <label class="toggle-row">
+                        <input type="checkbox" id="traffic-toggle" checked>
+                        <span>Show traffic on map</span>
+                    </label>
+                    <p id="traffic-message" class="traffic-message" role="status" aria-live="polite"></p>
+                    <p id="traffic-summary" class="traffic-summary" hidden></p>
+                    <p id="traffic-stale" class="traffic-stale" hidden></p>
+                    <h4 class="traffic-heading">Speed (current / free flow)</h4>
+                    <ul id="traffic-flow" class="traffic-list"></ul>
+                    <h4 class="traffic-heading">Incidents</h4>
+                    <ul id="traffic-incidents" class="traffic-list"></ul>
+                    <ul id="traffic-notes" class="analysis-notes"></ul>
+                    <p id="traffic-source" class="analysis-disclaimer"></p>
+                </section>
+
+                <!-- Placeholder for a later stage -->
+                <section class="card" aria-labelledby="alert-title">
+                    <h3 id="alert-title" class="card-title">Safety alerts</h3>
+                    <p class="card-value">No live alerts</p>
+                    <p class="card-note">Voice and live alerts are not implemented yet.</p>
+                </section>
+            </aside>
+        </main>
+
+        <footer class="footer">
+            <span>API: <code id="api-url">—</code></span>
+        </footer>
+    </div>
+
+    <script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+# Optional Stage 6 dependencies: camera capture and road-damage detection.
+# Install only on a machine that has the camera. Large: torch is about 550 MB.
+# On a CPU-only machine, install the CPU build of torch from the PyTorch index first.
+ultralytics==8.4.265
+opencv-python-headless==5.1.0.95
+huggingface_hub==2.8.0
+torch==2.16.0
