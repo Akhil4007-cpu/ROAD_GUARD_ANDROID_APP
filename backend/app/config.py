@@ -37,6 +37,10 @@ class Settings(BaseSettings):
     database_path: Path = PROJECT_ROOT / "data" / "roadguard.db"
     # Cloud Postgres connection string (e.g. Supabase). Empty means local SQLite.
     database_url: str = Field(default="", repr=False)
+    # Cloud photo copies (Supabase Storage). Leave empty to keep photos local only.
+    supabase_url: str = ""
+    supabase_secret_key: str = Field(default="", repr=False)
+    supabase_bucket: str = "evidence"
     cors_origins: str = "http://localhost:5500,http://127.0.0.1:5500"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 

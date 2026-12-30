@@ -17,7 +17,10 @@ import os
 import re
 import secrets
 from pathlib import Path
+from threading import Thread
 from typing import Any
+
+import httpx
 
 from app.config import Settings
 
@@ -35,6 +38,26 @@ class EvidenceStore:
         self._dir = settings.evidence_dir
         self._max_files = settings.evidence_max_files
         self._quality = settings.evidence_jpeg_quality
+        self._url = settings.supabase_url.rstrip("/")
+        self._key = settings.supabase_secret_key
+        self._bucket = settings.supabase_bucket
+
+    def upload(self, filename: str, data: bytes) -> bool:
+        """Copy one image to the private Supabase bucket. Returns False if off or failed."""
+        if not (self._url and self._key):
+            return False
+        try:
+            response = httpx.post(
+                f"{self._url}/storage/v1/object/{self._bucket}/{filename}",
+                headers={"apikey": self._key, "Content-Type": "image/jpeg"},
+                content=data,
+                timeout=20,
+            )
+            response.raise_for_status()
+        except httpx.HTTPError as exc:
+            logger.warning("Cloud photo upload failed (%s); the local copy is kept", type(exc).__name__)
+            return False
+        return True
 
     @property
     def directory(self) -> Path:
@@ -61,6 +84,8 @@ class EvidenceStore:
             logger.error("Could not write evidence image")
             raise EvidenceError("The evidence image could not be saved.") from None
         self.enforce_retention()
+        # Upload in the background so a slow network never stalls detection.
+        Thread(target=self.upload, args=(filename, buffer.tobytes()), daemon=True).start()
         return filename
 
     def resolve(self, filename: str) -> Path | None:
