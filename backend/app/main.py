@@ -21,6 +21,7 @@ from app.api.location import router as location_router
 from app.api.rides import router as rides_router
 from app.api.road_analysis import router as road_analysis_router
 from app.api.road_damage import router as road_damage_router
+from app.api.phone_reports import router as phone_reports_router
 from app.api.routing import router as routing_router
 from app.api.traffic import router as traffic_router
 from app.config import APP_NAME, APP_VERSION, Settings, get_settings
@@ -142,6 +143,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(road_analysis_router)
     app.include_router(traffic_router)
     app.include_router(road_damage_router)
+    app.state.photo_store = EvidenceStore(settings)
+    app.include_router(phone_reports_router)
     return app
 
 

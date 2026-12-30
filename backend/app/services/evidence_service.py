@@ -71,21 +71,25 @@ class EvidenceStore:
         """
         import cv2
 
-        self._dir.mkdir(parents=True, exist_ok=True)
-        filename = f"{secrets.token_hex(12)}.jpg"
-        path = self._dir / filename
         ok, buffer = cv2.imencode(".jpg", image, [int(cv2.IMWRITE_JPEG_QUALITY), self._quality])
         if not ok:
             raise EvidenceError("The evidence image could not be encoded.")
+        return self.save_jpeg(buffer.tobytes())
+
+    def save_jpeg(self, data: bytes) -> str:
+        """Write already-encoded JPEG bytes and return the new filename."""
+        self._dir.mkdir(parents=True, exist_ok=True)
+        filename = f"{secrets.token_hex(12)}.jpg"
+        path = self._dir / filename
         try:
             with open(path, "xb") as handle:  # 'x' refuses to overwrite an existing file
-                handle.write(buffer.tobytes())
+                handle.write(data)
         except OSError:
             logger.error("Could not write evidence image")
             raise EvidenceError("The evidence image could not be saved.") from None
         self.enforce_retention()
         # Upload in the background so a slow network never stalls detection.
-        Thread(target=self.upload, args=(filename, buffer.tobytes()), daemon=True).start()
+        Thread(target=self.upload, args=(filename, data), daemon=True).start()
         return filename
 
     def resolve(self, filename: str) -> Path | None:

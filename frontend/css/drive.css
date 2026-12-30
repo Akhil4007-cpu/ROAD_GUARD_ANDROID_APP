@@ -1,0 +1,24 @@
+/* Full-screen phone view used by app.html. */
+html, body.drive { height: 100%; margin: 0; overflow: hidden; }
+.drive .app { height: 100%; padding: 0; margin: 0; max-width: none; }
+.drive .brand, .drive .main-nav, .drive .footer { display: none; }
+.drive .topbar { position: fixed; z-index: 1150; top: calc(118px + env(safe-area-inset-top)); right: 8px; padding: 0; background: none; border: 0; }
+.drive .layout { display: block; padding: 0; margin: 0; max-width: none; }
+.drive .map-panel { position: fixed; inset: 0; min-height: 0; }
+.drive .map-frame { position: absolute; inset: 0; height: auto; min-height: 0; border: 0; border-radius: 0; }
+.drive .leaflet-top { top: 160px; }
+.drive .search-panel { position: absolute; z-index: 1200; top: calc(8px + env(safe-area-inset-top)); left: 8px; right: 8px; }
+.drive .search-message { display: inline-block; background: #0b1120cc; padding: 2px 8px; border-radius: 8px; }
+.drive .search-message:empty { display: none; }
+.drive .card-alert[aria-labelledby="alert-title"] { position: fixed; z-index: 1150; left: 8px; right: 8px; bottom: calc(84px + env(safe-area-inset-bottom)); text-align: center; }
+.drive [aria-labelledby="alert-title"] :is(.card-title, .card-note, .toggle-row) { display: none; }
+.drive #alert-text { font-size: 1.25rem; font-weight: 700; margin: 0; }
+.drive .pip { position: fixed; z-index: 1150; left: 8px; bottom: calc(156px + env(safe-area-inset-bottom)); width: 38vw; max-width: 220px; border: 2px solid #38bdf8; border-radius: 12px; background: #000; }
+.drive .pip.is-large { width: calc(100vw - 20px); max-width: 640px; }
+.drive .toast { position: fixed; z-index: 1150; right: 8px; bottom: calc(156px + env(safe-area-inset-bottom)); max-width: 50vw; margin: 0; padding: 4px 8px; border-radius: 8px; background: #0b1120e6; font-size: .8rem; }
+.drive .toast:empty { display: none; }
+.drive .dock { position: fixed; z-index: 1300; left: 0; right: 0; bottom: 0; display: flex; gap: 8px; padding: 10px 8px calc(10px + env(safe-area-inset-bottom)); background: #0b1120; }
+.drive .dock button { flex: 1; min-height: 52px; border: 0; border-radius: 12px; background: #1e293b; color: #e2e8f0; font-weight: 700; font-size: 1rem; }
+.drive .dock #drive-go { background: #38bdf8; color: #0b1120; }
+.drive .side-panels { position: fixed; z-index: 1250; left: 0; right: 0; bottom: calc(72px + env(safe-area-inset-bottom)); max-height: 60vh; overflow-y: auto; display: none; padding: 8px; background: #0b1120; border-radius: 16px 16px 0 0; }
+.drive .side-panels.is-open { display: grid; }
