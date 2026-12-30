@@ -27,6 +27,7 @@ from app.config import APP_NAME, APP_VERSION, Settings, get_settings
 from app.database.connection import (
     DatabaseError,
     create_db_engine,
+    create_postgres_engine,
     create_session_factory,
     init_database,
 )
@@ -53,7 +54,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     except DatabaseError:
         logger.exception("Start-up aborted: database initialisation failed")
         raise
-    logger.info("Database ready at %s", settings.database_path)
+    logger.info("Database ready at %s", "cloud Postgres" if settings.database_url else settings.database_path)
     try:
         yield
     finally:
@@ -91,7 +92,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
 
     app.state.settings = settings
-    app.state.engine = create_db_engine(settings.database_path)
+    app.state.engine = (
+        create_postgres_engine(settings.database_url)
+        if settings.database_url
+        else create_db_engine(settings.database_path)
+    )
     app.state.session_factory = create_session_factory(app.state.engine)
     app.state.location_service = LocationSearchService(settings)
     app.state.routing_service = RoutingService(settings)

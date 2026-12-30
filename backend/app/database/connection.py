@@ -49,6 +49,15 @@ def create_db_engine(database_path: Path) -> Engine:
     return engine
 
 
+def create_postgres_engine(url: str) -> Engine:
+    """Create an engine for a cloud Postgres database such as Supabase."""
+    scheme, _, rest = url.partition("://")
+    if scheme in ("postgres", "postgresql"):
+        url = f"postgresql+psycopg://{rest}"
+    # prepare_threshold=None keeps connection poolers working.
+    return create_engine(url, pool_pre_ping=True, connect_args={"prepare_threshold": None})
+
+
 def create_session_factory(engine: Engine) -> sessionmaker[Session]:
     """Return a session factory bound to ``engine``."""
     return sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)

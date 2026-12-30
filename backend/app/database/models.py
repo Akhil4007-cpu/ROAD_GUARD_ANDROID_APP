@@ -65,6 +65,7 @@ class RideSession(Base):
             "status",
             unique=True,
             sqlite_where=text("status = 'active'"),
+            postgresql_where=text("status = 'active'"),
         ),
     )
 
