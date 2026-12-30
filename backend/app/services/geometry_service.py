@@ -119,26 +119,6 @@ def _cumulative_distances(points: list[tuple[float, float]]) -> list[float]:
     return distances
 
 
-def _point_at(points: list[tuple[float, float]], cumulative: list[float], target: float) -> tuple[float, float]:
-    """Interpolate the lat/lon at ``target`` metres along the polyline."""
-    if target <= 0:
-        return points[0]
-    if target >= cumulative[-1]:
-        return points[-1]
-    # Binary search for the segment that contains target.
-    lo, hi = 0, len(cumulative) - 1
-    while lo < hi - 1:
-        mid = (lo + hi) // 2
-        if cumulative[mid] <= target:
-            lo = mid
-        else:
-            hi = mid
-    seg_len = cumulative[hi] - cumulative[lo]
-    t = 0.0 if seg_len == 0 else (target - cumulative[lo]) / seg_len
-    (lat1, lon1), (lat2, lon2) = points[lo], points[hi]
-    return lat1 + (lat2 - lat1) * t, lon1 + (lon2 - lon1) * t
-
-
 # ---------- Bend detection ----------
 
 
@@ -237,8 +217,22 @@ def _nearest_route_distance(
     lon: float,
     points: list[tuple[float, float]],
 ) -> float:
-    """Approximate distance from a point to the closest route vertex, in metres."""
-    return min(haversine_m(lat, lon, plat, plon) for plat, plon in points)
+    """Distance from a point to the closest segment of the route polyline, in metres."""
+    if len(points) == 1:
+        return haversine_m(lat, lon, points[0][0], points[0][1])
+    ky = 111_320.0
+    kx = ky * math.cos(math.radians(lat))
+    best = float("inf")
+    for (lat1, lon1), (lat2, lon2) in zip(points, points[1:]):
+        ax, ay = (lon1 - lon) * kx, (lat1 - lat) * ky
+        bx, by = (lon2 - lon) * kx, (lat2 - lat) * ky
+        dx, dy = bx - ax, by - ay
+        seg_sq = dx * dx + dy * dy
+        t = 0.0 if seg_sq == 0 else min(1.0, max(0.0, -(ax * dx + ay * dy) / seg_sq))
+        dist = math.hypot(ax + t * dx, ay + t * dy)
+        if dist < best:
+            best = dist
+    return best
 
 
 def detect_junctions(
@@ -317,7 +311,8 @@ def analyse_route(
             findings are then unavailable and the status is reported as partial.
     """
     notes: list[str] = []
-    route_length = _cumulative_distances(points)[-1] if len(points) > 1 else 0.0
+    cumulative = _cumulative_distances(points) if len(points) > 1 else [0.0]
+    route_length = cumulative[-1]
 
     if len(points) < 2:
         return AnalysisResult("no_road_data", [], 0.0, ["The route has too few points to analyse."])
@@ -333,7 +328,7 @@ def analyse_route(
         if not tags:
             notes.append("No junction or roundabout data was found along this route.")
 
-    features = sorted(bends + junctions, key=lambda f: _route_order_key(points, f))
+    features = sorted(bends + junctions, key=lambda f: _route_order_key(points, cumulative, f))
     if len(features) > thresholds.max_features:
         notes.append(f"Showing the first {thresholds.max_features} of {len(features)} features.")
         features = features[: thresholds.max_features]
@@ -344,11 +339,14 @@ def analyse_route(
     return AnalysisResult(status, features, route_length, notes)
 
 
-def _route_order_key(points: list[tuple[float, float]], feature: GeometryFeature) -> float:
+def _route_order_key(
+    points: list[tuple[float, float]],
+    cumulative: list[float],
+    feature: GeometryFeature,
+) -> float:
     """Approximate position of a feature along the route, used to sort findings."""
     best_index = min(
         range(len(points)),
         key=lambda i: haversine_m(feature.latitude, feature.longitude, points[i][0], points[i][1]),
     )
-    cumulative = _cumulative_distances(points)
     return cumulative[best_index]

@@ -104,6 +104,7 @@ def record_observation(
     ride_session_id: int | None,
     evidence_filename: str | None,
     now: datetime | None = None,
+    camera_id: str | None = None,
 ) -> RecordResult:
     """Record one confirmed observation, attaching it to an existing incident when appropriate.
 
@@ -118,11 +119,11 @@ def record_observation(
         raise IncidentError("This detection class does not create road incidents.")
     if observation.confidence < settings.incident_min_confidence:
         raise IncidentError("Detection confidence is below the incident threshold.")
-    reason = evaluate_position(position, settings, now or utcnow())
+    observed_at = now or utcnow()
+    reason = evaluate_position(position, settings, observed_at)
     if reason is not None:
         raise IncidentError(reason)
 
-    observed_at = now or utcnow()
     existing = _find_nearby(db, settings, incident_type, position, observed_at)
 
     if existing is None:
@@ -161,7 +162,7 @@ def record_observation(
         frame_hits=observation.frame_hits,
         gps_time=position.gps_time,
         observed_at=observed_at,
-        camera_id=settings.camera_id,
+        camera_id=camera_id or settings.camera_id,
         ride_session_id=ride_session_id,
         evidence_filename=evidence_filename,
     )
@@ -238,11 +239,30 @@ def independent_report_count(db: Session, incident_id: int) -> int:
     )
 
 
+def independent_report_counts(db: Session, incident_ids: list[int]) -> dict[int, int]:
+    """Batch-fetch distinct ride-session counts for many incidents in one query."""
+    if not incident_ids:
+        return {}
+    rows = db.execute(
+        select(
+            IncidentObservation.incident_id,
+            func.count(func.distinct(IncidentObservation.ride_session_id)),
+        )
+        .where(
+            IncidentObservation.incident_id.in_(incident_ids),
+            IncidentObservation.ride_session_id.is_not(None),
+        )
+        .group_by(IncidentObservation.incident_id)
+    ).all()
+    return {int(inc_id): int(count) for inc_id, count in rows}
+
+
 def set_status(db: Session, incident_id: int, new_status: str, now: datetime | None = None) -> RoadIncident:
     """Change an incident's verification status. Only valid, known statuses are accepted.
 
     Raises:
-        IncidentError: If the incident does not exist or the status is unknown.
+        LookupError: If the incident does not exist.
+        IncidentError: If the status is unknown.
     """
     if new_status not in INCIDENT_STATUSES:
         raise IncidentError("Unknown verification status.")

@@ -1,0 +1,19 @@
+{
+  "name": "roadguard-ai",
+  "version": "0.6.0",
+  "private": true,
+  "description": "RoadGuard AI Android APK wrapper (Capacitor) around the phone driving view.",
+  "scripts": {
+    "prepare:www": "node scripts/prepare-www.mjs",
+    "cap:add": "npx cap add android",
+    "cap:sync": "npm run prepare:www && npx cap sync android",
+    "apk:debug": "npm run cap:sync && cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.2.0",
+    "@capacitor/core": "^6.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.2.0"
+  }
+}

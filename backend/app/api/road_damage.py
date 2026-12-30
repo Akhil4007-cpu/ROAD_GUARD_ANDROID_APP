@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.api.security import require_admin, require_position_writer
 from app.database.connection import get_db
-from app.database.models import INCIDENT_STATUSES, IncidentObservation, RoadIncident
+from app.database.models import IncidentObservation, RoadIncident
 from app.services import hotspot_service, incident_service
 from app.services.camera_service import CameraError
 from app.services.incident_service import IncidentError, VehiclePosition
@@ -211,7 +211,12 @@ def _camera_status(request: Request) -> CameraStatusOut:
     )
 
 
-def _incident_out(db: Session, inc: RoadIncident) -> IncidentOut:
+def _incident_out(db: Session, inc: RoadIncident, independent_count: int | None = None) -> IncidentOut:
+    count = (
+        independent_count
+        if independent_count is not None
+        else incident_service.independent_report_count(db, inc.id)
+    )
     return IncidentOut(
         id=inc.id,
         incident_type=inc.incident_type,
@@ -221,7 +226,7 @@ def _incident_out(db: Session, inc: RoadIncident) -> IncidentOut:
         gps_accuracy_m=inc.gps_accuracy_m,
         verification_status=inc.verification_status,
         observation_count=inc.observation_count,
-        independent_report_count=incident_service.independent_report_count(db, inc.id),
+        independent_report_count=count,
         first_observed_at=inc.first_observed_at,
         last_observed_at=inc.last_observed_at,
         model_name=inc.model_name,
@@ -351,7 +356,8 @@ def list_incidents(
     if verification_status is not None:
         stmt = stmt.where(RoadIncident.verification_status == verification_status)
     rows = db.scalars(stmt).all()
-    return IncidentListOut(count=len(rows), incidents=[_incident_out(db, r) for r in rows])
+    counts = incident_service.independent_report_counts(db, [r.id for r in rows])
+    return IncidentListOut(count=len(rows), incidents=[_incident_out(db, r, counts.get(r.id, 0)) for r in rows])
 
 
 @router.get(
@@ -397,16 +403,15 @@ def incident_detail(incident_id: IncidentId, db: DbSession) -> IncidentDetailOut
     dependencies=[Depends(require_admin)],
     responses={404: {"description": "Incident not found"}, 422: {"description": "Unknown status"}},
 )
-def set_verification(incident_id: IncidentId, payload: VerificationIn, db: DbSession) -> IncidentOut:
+def set_verification(incident_id: IncidentId, payload: VerificationIn, request: Request, db: DbSession) -> IncidentOut:
     """Set an incident's verification status. Requires the admin token. Models never call this."""
-    if payload.verification_status not in INCIDENT_STATUSES:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Unknown status.")
     try:
         inc = incident_service.set_status(db, incident_id, payload.verification_status)
     except LookupError:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Incident not found.") from None
     except IncidentError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from None
+    hotspot_service.rebuild_hotspots(db, request.app.state.settings)
     db.commit()
     return _incident_out(db, inc)
 
@@ -416,10 +421,9 @@ def set_verification(incident_id: IncidentId, payload: VerificationIn, db: DbSes
 
 @router.get("/hotspots", response_model=HotspotListOut)
 def list_hotspots(db: DbSession, request: Request) -> HotspotListOut:
-    """Hotspots recomputed from current incidents. Read-only for public clients."""
+    """Hotspots computed read-only from current incidents. Never writes to the database."""
     settings = request.app.state.settings
-    summaries = hotspot_service.rebuild_hotspots(db, settings)
-    db.commit()
+    summaries = hotspot_service.compute_hotspots(db, settings)
     rows = [
         HotspotOut(
             hotspot_id=h.hotspot_id,

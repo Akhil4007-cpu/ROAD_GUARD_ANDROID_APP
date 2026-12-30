@@ -99,6 +99,7 @@ class CameraService:
         self._settings = settings
         self._source_factory = source_factory or self._default_source
         self._sleep = sleep
+        self._interruptible_sleep = sleep is time.sleep
         self._clock = clock
         self._lock = threading.Lock()
         self._stop = threading.Event()
@@ -222,7 +223,10 @@ class CameraService:
                 elapsed = self._clock() - started
                 remaining = interval - elapsed
                 if remaining > 0:
-                    self._sleep(remaining)
+                    if self._interruptible_sleep:
+                        self._stop.wait(remaining)
+                    else:
+                        self._sleep(remaining)
         finally:
             try:
                 source.close()
@@ -242,7 +246,10 @@ class CameraService:
                 source.close()
             except Exception:
                 pass
-            self._sleep(self._settings.camera_reconnect_delay_seconds)
+            if self._interruptible_sleep:
+                self._stop.wait(self._settings.camera_reconnect_delay_seconds)
+            else:
+                self._sleep(self._settings.camera_reconnect_delay_seconds)
             if self._stop.is_set():
                 return None
             fresh = self._source_factory()

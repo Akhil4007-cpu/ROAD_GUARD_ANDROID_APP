@@ -1,0 +1,18 @@
+{
+  "name": "RoadGuard AI",
+  "short_name": "RoadGuard",
+  "description": "Real-time road hazard and pothole detection with voice alerts.",
+  "start_url": "./app.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b1120",
+  "theme_color": "#0b1120",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='36' fill='%230b1120'/%3E%3Ctext x='96' y='118' font-size='78' font-family='sans-serif' font-weight='700' text-anchor='middle' fill='%2338bdf8'%3ERG%3C/text%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

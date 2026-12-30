@@ -19,7 +19,7 @@ import math
 from dataclasses import dataclass, field
 
 from app.config import Settings
-from app.services.road_damage_model import Detection
+from app.services.road_damage_model import MODEL_IDENTIFIER, Detection
 
 Box = tuple[float, float, float, float]
 
@@ -77,7 +77,7 @@ class TemporalConfirmer:
     @classmethod
     def from_settings(cls, settings: Settings) -> TemporalConfirmer:
         return cls(
-            model_id="SafeVixAI/pothole-detector-yolov8n",
+            model_id=MODEL_IDENTIFIER,
             min_frames=settings.observation_min_frames,
             window_seconds=settings.observation_window_seconds,
             match_px=settings.observation_match_px,

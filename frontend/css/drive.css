@@ -13,6 +13,10 @@ html, body.drive { height: 100%; margin: 0; overflow: hidden; }
 .drive .card-alert[aria-labelledby="alert-title"] { position: fixed; z-index: 1150; left: 8px; right: 8px; bottom: calc(84px + env(safe-area-inset-bottom)); text-align: center; }
 .drive [aria-labelledby="alert-title"] :is(.card-title, .card-note, .toggle-row) { display: none; }
 .drive #alert-text { font-size: 1.25rem; font-weight: 700; margin: 0; }
+.drive #alert-text[data-level="high"] { color: #fecaca; }
+.drive .card-alert[aria-labelledby="alert-title"]:has(#alert-text[data-level="high"]) { background: #7f1d1de6; border: 2px solid #f87171; border-radius: 12px; padding: 10px 12px; }
+.drive #alert-text[data-level="medium"] { color: #fde68a; }
+.drive .card-alert[aria-labelledby="alert-title"]:has(#alert-text[data-level="medium"]) { background: #78350fe6; border: 2px solid #fbbf24; border-radius: 12px; padding: 10px 12px; }
 .drive .pip { position: fixed; z-index: 1150; left: 8px; bottom: calc(156px + env(safe-area-inset-bottom)); width: 38vw; max-width: 220px; border: 2px solid #38bdf8; border-radius: 12px; background: #000; }
 .drive .pip.is-large { width: calc(100vw - 20px); max-width: 640px; }
 .drive .toast { position: fixed; z-index: 1150; right: 8px; bottom: calc(156px + env(safe-area-inset-bottom)); max-width: 50vw; margin: 0; padding: 4px 8px; border-radius: 8px; background: #0b1120e6; font-size: .8rem; }

@@ -29,7 +29,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
@@ -96,6 +96,87 @@ def _centre(group: list[RoadIncident]) -> tuple[float, float]:
     )
 
 
+def _group_stats(
+    db: Session,
+    incidents: list[RoadIncident],
+    settings: Settings,
+) -> list[tuple[str, list[RoadIncident], int, int]]:
+    """Cluster incidents and batch-load observation and independent-report counts."""
+    if not incidents:
+        return []
+
+    incident_ids = [i.id for i in incidents]
+    obs_rows = db.execute(
+        select(IncidentObservation.incident_id, IncidentObservation.ride_session_id).where(
+            IncidentObservation.incident_id.in_(incident_ids)
+        )
+    ).all()
+    obs_count_by_incident: dict[int, int] = {}
+    rides_by_incident: dict[int, set[int]] = {}
+    for inc_id, ride_id in obs_rows:
+        obs_count_by_incident[inc_id] = obs_count_by_incident.get(inc_id, 0) + 1
+        if ride_id is not None:
+            rides_by_incident.setdefault(inc_id, set()).add(ride_id)
+
+    by_type: dict[str, list[RoadIncident]] = {}
+    for inc in incidents:
+        by_type.setdefault(inc.incident_type, []).append(inc)
+
+    qualifying: list[tuple[str, list[RoadIncident], int, int]] = []
+    for incident_type, group_list in by_type.items():
+        for group in _cluster(group_list, settings.hotspot_radius_m):
+            distinct_rides: set[int] = set()
+            observations = 0
+            for inc in group:
+                distinct_rides.update(rides_by_incident.get(inc.id, ()))
+                observations += obs_count_by_incident.get(inc.id, 0)
+            independent = len(distinct_rides)
+            if independent < settings.hotspot_min_reports:
+                continue
+            qualifying.append((incident_type, group, independent, observations))
+    return qualifying
+
+
+def compute_hotspots(db: Session, settings: Settings) -> list[HotspotSummary]:
+    """Read-only hotspot aggregation from current incidents (does not write to the DB)."""
+    incidents = list(
+        db.scalars(
+            select(RoadIncident).where(
+                RoadIncident.latitude.is_not(None),
+                RoadIncident.longitude.is_not(None),
+                RoadIncident.verification_status.notin_(EXCLUDED_STATUSES),
+            )
+        ).all()
+    )
+    summaries: list[HotspotSummary] = []
+    for idx, (incident_type, group, independent, observations) in enumerate(
+        _group_stats(db, incidents, settings), start=1
+    ):
+        verified = sum(1 for i in group if i.verification_status == "VERIFIED")
+        unverified = len(group) - verified
+        lat, lon = _centre(group)
+        # Deterministic id derived from the lowest incident id in the cluster.
+        hotspot_id = min(i.id for i in group) if group else idx
+        summaries.append(
+            HotspotSummary(
+                hotspot_id=hotspot_id,
+                incident_type=incident_type,
+                latitude=lat,
+                longitude=lon,
+                incident_count=len(group),
+                observation_count=observations,
+                independent_report_count=independent,
+                verified_count=verified,
+                unverified_count=unverified,
+                severity=severity_for(independent),
+                verification_status="VERIFIED" if verified else "ACTIVE_UNVERIFIED",
+                first_reported_at=min(i.first_observed_at for i in group),
+                last_reported_at=max(i.last_observed_at for i in group),
+            )
+        )
+    return summaries
+
+
 def rebuild_hotspots(db: Session, settings: Settings) -> list[HotspotSummary]:
     """Recompute all hotspots from current incidents and store them. Returns the qualifying ones."""
     incidents = list(
@@ -110,64 +191,44 @@ def rebuild_hotspots(db: Session, settings: Settings) -> list[HotspotSummary]:
     db.query(RoadHotspot).delete()
 
     summaries: list[HotspotSummary] = []
-    by_type: dict[str, list[RoadIncident]] = {}
-    for inc in incidents:
-        by_type.setdefault(inc.incident_type, []).append(inc)
-
-    for incident_type, group_list in by_type.items():
-        for group in _cluster(group_list, settings.hotspot_radius_m):
-            ids = [i.id for i in group]
-            independent = int(
-                db.scalar(
-                    select(func.count(func.distinct(IncidentObservation.ride_session_id))).where(
-                        IncidentObservation.incident_id.in_(ids),
-                        IncidentObservation.ride_session_id.is_not(None),
-                    )
-                )
-                or 0
-            )
-            if independent < settings.hotspot_min_reports:
-                continue
-            observations = int(
-                db.scalar(select(func.count(IncidentObservation.id)).where(IncidentObservation.incident_id.in_(ids))) or 0
-            )
-            verified = sum(1 for i in group if i.verification_status == "VERIFIED")
-            unverified = len(group) - verified
-            lat, lon = _centre(group)
-            status = "VERIFIED" if verified else "ACTIVE_UNVERIFIED"
-            severity = severity_for(independent)
-            first = min(i.first_observed_at for i in group)
-            last = max(i.last_observed_at for i in group)
-            row = RoadHotspot(
+    for incident_type, group, independent, observations in _group_stats(db, incidents, settings):
+        verified = sum(1 for i in group if i.verification_status == "VERIFIED")
+        unverified = len(group) - verified
+        lat, lon = _centre(group)
+        status = "VERIFIED" if verified else "ACTIVE_UNVERIFIED"
+        severity = severity_for(independent)
+        first = min(i.first_observed_at for i in group)
+        last = max(i.last_observed_at for i in group)
+        row = RoadHotspot(
+            incident_type=incident_type,
+            latitude=lat,
+            longitude=lon,
+            incident_count=len(group),
+            report_count=independent,
+            verified_count=verified,
+            severity=severity,
+            verification_status=status,
+            first_reported_at=first,
+            last_reported_at=last,
+        )
+        db.add(row)
+        db.flush()
+        summaries.append(
+            HotspotSummary(
+                hotspot_id=row.id,
                 incident_type=incident_type,
                 latitude=lat,
                 longitude=lon,
                 incident_count=len(group),
-                report_count=independent,
+                observation_count=observations,
+                independent_report_count=independent,
                 verified_count=verified,
+                unverified_count=unverified,
                 severity=severity,
                 verification_status=status,
                 first_reported_at=first,
                 last_reported_at=last,
             )
-            db.add(row)
-            db.flush()
-            summaries.append(
-                HotspotSummary(
-                    hotspot_id=row.id,
-                    incident_type=incident_type,
-                    latitude=lat,
-                    longitude=lon,
-                    incident_count=len(group),
-                    observation_count=observations,
-                    independent_report_count=independent,
-                    verified_count=verified,
-                    unverified_count=unverified,
-                    severity=severity,
-                    verification_status=status,
-                    first_reported_at=first,
-                    last_reported_at=last,
-                )
-            )
+        )
     db.flush()
     return summaries

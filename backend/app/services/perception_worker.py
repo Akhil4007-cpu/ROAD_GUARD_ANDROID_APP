@@ -34,8 +34,9 @@ from typing import Any, Callable
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import Settings
-from app.services import incident_service
+from app.services import hotspot_service, incident_service
 from app.services.camera_service import CameraService
+from app.database.models import RideSession
 from app.services.evidence_service import EvidenceError, EvidenceStore
 from app.services.incident_service import IncidentError, VehiclePosition
 from app.services.observation_service import ConfirmedObservation, TemporalConfirmer
@@ -225,24 +226,30 @@ class PerceptionWorker:
 
         db = self.session_factory()
         try:
+            resolved_ride_id = ride_id
+            if resolved_ride_id is not None and db.get(RideSession, resolved_ride_id) is None:
+                resolved_ride_id = incident_service.active_ride_id(db)
             result = incident_service.record_observation(
                 db,
                 self.settings,
                 obs,
                 position,
-                ride_id,
+                resolved_ride_id,
                 evidence_name,
                 now=observed,
             )
+            hotspot_service.rebuild_hotspots(db, self.settings)
             db.commit()
         except IncidentError as exc:
             db.rollback()
+            self.evidence.delete_local(evidence_name)
             self._record_event(obs, recorded=False, reason=str(exc), incident_id=None, evidence=None, when=observed)
             with self._stats_lock:
                 self.stats.observations_rejected += 1
             return
         except Exception:
             db.rollback()
+            self.evidence.delete_local(evidence_name)
             logger.exception("Could not record road incident")
             with self._stats_lock:
                 self.stats.last_error = "An observation could not be saved."

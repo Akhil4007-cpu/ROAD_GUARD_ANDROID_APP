@@ -1,4 +1,4 @@
-/** On-device road-damage detection. Frames never leave the phone or browser. */
+/** On-device road-damage detection. Frames never leave the phone or browser unless confirmed. */
 
 import { decode, SIZE } from "./decode.js";
 import { report } from "./report.js";
@@ -16,60 +16,95 @@ input.width = SIZE;
 input.height = SIZE;
 const inputContext = input.getContext("2d", { willReadFrequently: true });
 
+// Reusable clean snapshot canvas & tensor buffer (avoids per-frame allocations & GC churn).
+const photo = document.createElement("canvas");
+const photoContext = photo.getContext("2d");
+const pixels = SIZE * SIZE;
+const tensorBuffer = new Float32Array(3 * pixels);
+
 ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/";
 
 let session = null;
 let stream = null;
+let lastVideoW = 0;
+let lastVideoH = 0;
 
-/** Letterbox the current frame into a 1x3xSIZExSIZE tensor. */
-function prepare() {
-    const scale = Math.min(SIZE / video.videoWidth, SIZE / video.videoHeight);
-    const width = video.videoWidth * scale;
-    const height = video.videoHeight * scale;
+function emitCameraState(running) {
+    window.dispatchEvent(new CustomEvent("rg:camera-state", { detail: { running } }));
+}
+
+function ensureCanvasSizes(vw, vh) {
+    if (vw === lastVideoW && vh === lastVideoH) return;
+    lastVideoW = vw;
+    lastVideoH = vh;
+    view.width = vw;
+    view.height = vh;
+    photo.width = Math.min(640, vw);
+    photo.height = Math.max(1, Math.round((vh * photo.width) / vw));
+}
+
+/** Letterbox the current frame into a reused 1x3xSIZExSIZE Float32Array tensor. */
+function prepare(vw, vh) {
+    const scale = Math.min(SIZE / vw, SIZE / vh);
+    const width = vw * scale;
+    const height = vh * scale;
     const left = (SIZE - width) / 2;
     const top = (SIZE - height) / 2;
     inputContext.fillStyle = "rgb(114,114,114)";
     inputContext.fillRect(0, 0, SIZE, SIZE);
     inputContext.drawImage(video, left, top, width, height);
     const { data } = inputContext.getImageData(0, 0, SIZE, SIZE);
-    const pixels = SIZE * SIZE;
-    const values = new Float32Array(3 * pixels);
-    for (let i = 0; i < pixels; i += 1) {
-        for (let c = 0; c < 3; c += 1) values[c * pixels + i] = data[i * 4 + c] / 255;
+    const gOffset = pixels;
+    const bOffset = pixels * 2;
+    const inv255 = 1 / 255;
+    for (let i = 0, p = 0; i < pixels; i += 1, p += 4) {
+        tensorBuffer[i] = data[p] * inv255;
+        tensorBuffer[gOffset + i] = data[p + 1] * inv255;
+        tensorBuffer[bOffset + i] = data[p + 2] * inv255;
     }
-    return { tensor: new ort.Tensor("float32", values, [1, 3, SIZE, SIZE]), scale, left, top };
+    return { tensor: new ort.Tensor("float32", tensorBuffer, [1, 3, SIZE, SIZE]), scale, left, top };
 }
 
 async function loop(active) {
     if (stream !== active) return;
+    const vw = video.videoWidth;
+    const vh = video.videoHeight;
+    if (!vw || !vh) {
+        setTimeout(() => loop(active), 80);
+        return;
+    }
     const started = performance.now();
-    const { tensor, scale, left, top } = prepare();
-    view.width = video.videoWidth;
-    view.height = video.videoHeight;
+    ensureCanvasSizes(vw, vh);
+
+    const { tensor, scale, left, top } = prepare(vw, vh);
+    photoContext.drawImage(video, 0, 0, photo.width, photo.height);
     screen.drawImage(video, 0, 0);
-    const photo = document.createElement("canvas"); // clean copy, without boxes
-    photo.width = Math.min(640, video.videoWidth);
-    photo.height = Math.round((video.videoHeight * photo.width) / video.videoWidth);
-    photo.getContext("2d").drawImage(video, 0, 0, photo.width, photo.height);
+
     const output = await session.run({ [session.inputNames[0]]: tensor });
     if (stream !== active) return;
     const result = output[session.outputNames[0]];
-    const found = decode(result.data, result.dims[2]);
+    const found = decode(result.data, result.dims[2], result.dims[1]);
 
     report(found, photo);
 
-    screen.lineWidth = 3;
-    screen.strokeStyle = "#f97316";
-    screen.fillStyle = "#f97316";
-    screen.font = "20px sans-serif";
-    for (const d of found) {
-        const x = (d.x - left) / scale;
-        const y = (d.y - top) / scale;
-        screen.strokeRect(x, y, d.width / scale, d.height / scale);
-        screen.fillText(`${d.label} ${Math.round(d.score * 100)}%`, x, Math.max(20, y - 6));
+    if (found.length) {
+        screen.lineWidth = 3;
+        screen.strokeStyle = "#f97316";
+        screen.fillStyle = "#f97316";
+        screen.font = "20px sans-serif";
+        for (const d of found) {
+            const x = (d.x - left) / scale;
+            const y = (d.y - top) / scale;
+            screen.strokeRect(x, y, d.width / scale, d.height / scale);
+            screen.fillText(`${d.label} ${Math.round(d.score * 100)}%`, x, Math.max(20, y - 6));
+        }
     }
-    status.textContent = `${found.length} found · ${Math.round(performance.now() - started)} ms per frame`;
-    setTimeout(() => loop(active), 100); // A short pause limits heat and battery use.
+
+    const elapsed = Math.round(performance.now() - started);
+    status.textContent = `${found.length} found · ${elapsed} ms per frame`;
+    // Adaptive pause: responsive on fast devices, cooler on slower phones.
+    const delay = elapsed > 250 ? 100 : 50;
+    setTimeout(() => loop(active), delay);
 }
 
 function stop() {
@@ -77,6 +112,7 @@ function stop() {
     stream = null;
     toggle.textContent = "Start camera";
     status.textContent = "Camera is off.";
+    emitCameraState(false);
 }
 
 async function start() {
@@ -88,6 +124,7 @@ async function start() {
         video.srcObject = stream;
         await video.play();
         toggle.textContent = "Stop camera";
+        emitCameraState(true);
         loop(stream).catch((error) => {
             stop();
             status.textContent = `Detection stopped: ${error.message}`;

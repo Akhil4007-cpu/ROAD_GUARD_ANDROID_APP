@@ -16,8 +16,8 @@ import logging
 import os
 import re
 import secrets
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from threading import Thread
 from typing import Any
 
 import httpx
@@ -41,18 +41,31 @@ class EvidenceStore:
         self._url = settings.supabase_url.rstrip("/")
         self._key = settings.supabase_secret_key
         self._bucket = settings.supabase_bucket
+        self._client = httpx.Client(timeout=20) if (self._url and self._key) else None
+        self._executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="evidence-upload")
+
+    def close(self) -> None:
+        """Wait for queued uploads briefly and release the HTTP client."""
+        self._executor.shutdown(wait=False, cancel_futures=False)
+        if self._client is not None:
+            self._client.close()
 
     def upload(self, filename: str, data: bytes) -> bool:
         """Copy one image to the private Supabase bucket. Returns False if off or failed."""
         if not (self._url and self._key):
             return False
+        headers = {
+            "apikey": self._key,
+            "Authorization": f"Bearer {self._key}",
+            "Content-Type": "image/jpeg",
+        }
+        url = f"{self._url}/storage/v1/object/{self._bucket}/{filename}"
         try:
-            response = httpx.post(
-                f"{self._url}/storage/v1/object/{self._bucket}/{filename}",
-                headers={"apikey": self._key, "Content-Type": "image/jpeg"},
-                content=data,
-                timeout=20,
-            )
+            client = self._client
+            if client is None:
+                response = httpx.post(url, headers=headers, content=data, timeout=20)
+            else:
+                response = client.post(url, headers=headers, content=data)
             response.raise_for_status()
         except httpx.HTTPError as exc:
             logger.warning("Cloud photo upload failed (%s); the local copy is kept", type(exc).__name__)
@@ -88,9 +101,22 @@ class EvidenceStore:
             logger.error("Could not write evidence image")
             raise EvidenceError("The evidence image could not be saved.") from None
         self.enforce_retention()
-        # Upload in the background so a slow network never stalls detection.
-        Thread(target=self.upload, args=(filename, data), daemon=True).start()
+        # Upload in the bounded background pool so a slow network never stalls detection.
+        if self._url and self._key:
+            try:
+                self._executor.submit(self.upload, filename, data)
+            except RuntimeError:
+                logger.warning("Cloud upload skipped during shutdown")
         return filename
+
+    def delete_local(self, filename: str | None) -> None:
+        """Best-effort removal of a local evidence file (e.g. after a DB rollback)."""
+        if not filename or not _FILENAME_RE.match(filename):
+            return
+        try:
+            (self._dir / filename).unlink(missing_ok=True)
+        except OSError:
+            logger.warning("Could not delete rolled-back evidence file")
 
     def resolve(self, filename: str) -> Path | None:
         """Return the full path for a known evidence filename, or None.

@@ -8,6 +8,8 @@
 
 import { ApiError, fetchTraffic } from "./api.js";
 import { TRAFFIC_STALE_MS } from "./config.js";
+import { getRouteGeometry, ROUTE_CHANGED_EVENT } from "./route.js";
+import { showTrafficMarkers, clearTrafficMarkers, setTrafficVisible } from "./map.js";
 
 /** Same limit as the backend route validation. */
 const TRAFFIC_MAX_POINTS = 2000;
@@ -18,8 +20,6 @@ function thinRoute(points, max) {
     const step = (points.length - 1) / (max - 1);
     return Array.from({ length: max }, (_, i) => points[Math.round(i * step)]);
 }
-import { getRouteGeometry, ROUTE_CHANGED_EVENT } from "./route.js";
-import { showTrafficMarkers, clearTrafficMarkers, setTrafficVisible } from "./map.js";
 
 const els = {
     button: document.getElementById("traffic-button"),

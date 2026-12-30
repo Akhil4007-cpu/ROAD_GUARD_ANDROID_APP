@@ -59,13 +59,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     try:
         yield
     finally:
-        app.state.engine.dispose()
+        app.state.perception_worker.stop()
+        app.state.camera_service.stop()
+        app.state.photo_store.close()
         app.state.location_service.close()
         app.state.routing_service.close()
         app.state.road_data_service.close()
         app.state.traffic_service.close()
-        app.state.perception_worker.stop()
-        app.state.camera_service.stop()
+        app.state.engine.dispose()
         logger.info("Database connections and HTTP clients closed")
 
 
@@ -105,12 +106,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.traffic_service = TrafficService(settings)
     app.state.road_damage_detector = RoadDamageDetector(settings)
     app.state.camera_service = CameraService(settings)
+    app.state.photo_store = EvidenceStore(settings)
     app.state.perception_worker = PerceptionWorker(
         settings=settings,
         camera=app.state.camera_service,
         detector=app.state.road_damage_detector,
         session_factory=app.state.session_factory,
-        evidence=EvidenceStore(settings),
+        evidence=app.state.photo_store,
         confirmer=TemporalConfirmer.from_settings(settings),
     )
 
@@ -143,7 +145,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(road_analysis_router)
     app.include_router(traffic_router)
     app.include_router(road_damage_router)
-    app.state.photo_store = EvidenceStore(settings)
     app.include_router(phone_reports_router)
     return app
 

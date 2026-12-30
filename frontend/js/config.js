@@ -4,6 +4,14 @@
 
 /** Base URL of the FastAPI backend. Must be listed in the backend's CORS_ORIGINS. */
 export const API_BASE_URL = (() => {
+    try {
+        const override = globalThis.localStorage?.getItem("rg-api-url")?.trim();
+        if (override && /^https?:\/\//i.test(override)) {
+            return override.replace(/\/+$/, "");
+        }
+    } catch {
+        // Ignore storage errors (private mode, restricted WebView).
+    }
     // Served from a remote host (for example a Preview proxy): call the API on the same origin.
     // Local development keeps calling the backend directly at 127.0.0.1:8000.
     const host = globalThis.location?.hostname ?? "";
@@ -79,7 +87,6 @@ export const VEHICLE_POSITION_MIN_MS = 3000;
 
 /**
  * Narrow token that lets this page post its GPS fix (vehicle-position only).
- * It is visible to anyone who can load the page, so it is for local use only and
- * must match VEHICLE_POSITION_TOKEN in backend/.env. Leave empty to disable.
+ * Leave empty in git; set locally only when using a server-side USB camera.
  */
-export const VEHICLE_POSITION_TOKEN = "GzP7NaGFltrR9708N7ySOIWfLZ_dqt0CA1LGXqP3PkI";
+export const VEHICLE_POSITION_TOKEN = "";

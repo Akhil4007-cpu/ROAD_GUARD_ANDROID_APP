@@ -25,6 +25,7 @@ import threading
 import time
 from collections import OrderedDict
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -168,23 +169,24 @@ class TrafficService:
         if len(route) < 2:
             raise TrafficError(422, "A route with at least two points is needed for traffic.")
 
-        key = (
-            len(route),
-            round(route[0][0], 4), round(route[0][1], 4),
-            round(route[-1][0], 4), round(route[-1][1], 4),
+        key = tuple(
+            (round(lat, 4), round(lon, 4))
+            for lat, lon in sample_points(route, min(len(route), max(self._sample_count, 6)))
         )
         cached = self._cache_get(key)
         if cached is not None:
             return cached
 
         flow, flow_failed = self._flow_for(route)
-        incidents, incidents_failed = self._incidents_for(route)
+        incidents, incidents_failed, bbox_too_large = self._incidents_for(route)
 
         notes: list[str] = []
         if flow_failed:
             notes.append("Speed data could not be retrieved right now.")
         if incidents_failed:
             notes.append("Incident data could not be retrieved right now.")
+        if bbox_too_large:
+            notes.append("Route is too long for a single incident lookup; showing speed samples only.")
         status: Literal["ok", "unavailable"] = "unavailable" if flow_failed and incidents_failed else "ok"
         if not flow and not incidents and not notes:
             notes.append("No traffic data was returned for this route.")
@@ -198,15 +200,22 @@ class TrafficService:
 
     def _flow_for(self, route: list[tuple[float, float]]) -> tuple[list[FlowSample], bool]:
         points = sample_points(route, self._sample_count)
-        samples: list[FlowSample] = []
-        failures = 0
-        for lat, lon in points:
+        if not points:
+            return [], False
+
+        def fetch(coord: tuple[float, float]) -> FlowSample | None:
             try:
-                samples.append(self._flow_point(lat, lon))
+                return self._flow_point(coord[0], coord[1])
             except TrafficError:
-                failures += 1
+                return None
+
+        # Fetch sample points in parallel (bounded pool) to avoid sequential latency.
+        workers = min(4, len(points))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            results = list(pool.map(fetch, points))
+        samples = [sample for sample in results if sample is not None]
         # The flow lookup counts as failed only when every sample failed.
-        return samples, bool(points) and failures == len(points)
+        return samples, not samples
 
     def _flow_point(self, lat: float, lon: float) -> FlowSample:
         url = f"{self._base}/traffic/services/4/flowSegmentData/absolute/10/json"
@@ -229,7 +238,7 @@ class TrafficService:
 
     # ---------- Incidents ----------
 
-    def _incidents_for(self, route: list[tuple[float, float]]) -> tuple[list[TrafficIncident], bool]:
+    def _incidents_for(self, route: list[tuple[float, float]]) -> tuple[list[TrafficIncident], bool, bool]:
         lats = [p[0] for p in route]
         lons = [p[1] for p in route]
         south = min(lats) - INCIDENT_BBOX_PADDING_DEG
@@ -237,7 +246,7 @@ class TrafficService:
         north = max(lats) + INCIDENT_BBOX_PADDING_DEG
         east = max(lons) + INCIDENT_BBOX_PADDING_DEG
         if north - south > MAX_BBOX_DEGREES or east - west > MAX_BBOX_DEGREES:
-            return [], False  # Too large to query: skip rather than fetch an entire region.
+            return [], False, True  # Too large to query: skip rather than fetch an entire region.
 
         bbox = f"{west:.6f},{south:.6f},{east:.6f},{north:.6f}"
         url = f"{self._base}/traffic/services/5/incidentDetails"  # TomTom Traffic Incidents v5
@@ -250,8 +259,8 @@ class TrafficService:
         try:
             payload = self._get(url, params)
         except TrafficError:
-            return [], True
-        return self._parse_incidents(payload), False
+            return [], True, False
+        return self._parse_incidents(payload), False, False
 
     def _parse_incidents(self, payload: dict[str, Any]) -> list[TrafficIncident]:
         incidents: list[TrafficIncident] = []

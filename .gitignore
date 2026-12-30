@@ -35,6 +35,14 @@ models/*.pt
 models/*.onnx
 models/*.weights
 
+# Node / Capacitor build artifacts
+node_modules/
+www/
+android/
+
+# Local scratch dumps
+project_structure.txt
+
 # Editors and OS files
 .vscode/
 .idea/

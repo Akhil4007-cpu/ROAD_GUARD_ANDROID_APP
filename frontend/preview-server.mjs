@@ -2,14 +2,22 @@
 // The browser then calls same-origin /api paths, so it never needs localhost:8000.
 import http from "node:http";
 import { readFile } from "node:fs/promises";
-import { extname, join, normalize } from "node:path";
+import { extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root = fileURLToPath(new URL(".", import.meta.url));
+const root = resolve(fileURLToPath(new URL(".", import.meta.url)));
 const port = Number(process.env.PORT || 5173);
 const apiTarget = new URL(process.env.API_TARGET || "http://127.0.0.1:8000");
-const types = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
-  ".js": "application/javascript; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png" };
+const types = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".json": "application/json",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".onnx": "application/octet-stream",
+  ".wasm": "application/wasm",
+};
 
 http.createServer(async (req, res) => {
   if (req.url.startsWith("/api/")) {
@@ -22,10 +30,19 @@ http.createServer(async (req, res) => {
     req.pipe(upstream);
     return;
   }
-  const path = normalize(decodeURIComponent(new URL(req.url, "http://x").pathname)).replace(/^\/+/, "") || "index.html";
+  let rel;
   try {
-    const body = await readFile(join(root, path));
-    res.writeHead(200, { "content-type": types[extname(path)] || "application/octet-stream" });
+    rel = decodeURIComponent(new URL(req.url, "http://x").pathname).replace(/^\/+/, "") || "index.html";
+  } catch {
+    res.writeHead(400, { "content-type": "text/plain" }); res.end("Bad request"); return;
+  }
+  const fullPath = resolve(join(root, rel));
+  if (fullPath !== root && !fullPath.startsWith(root + sep)) {
+    res.writeHead(403, { "content-type": "text/plain" }); res.end("Forbidden"); return;
+  }
+  try {
+    const body = await readFile(fullPath);
+    res.writeHead(200, { "content-type": types[extname(fullPath)] || "application/octet-stream" });
     res.end(body);
   } catch {
     res.writeHead(404, { "content-type": "text/plain" }); res.end("Not found");

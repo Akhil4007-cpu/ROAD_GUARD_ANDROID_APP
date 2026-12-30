@@ -1,23 +1,27 @@
 /**
- * Safety alerts: warns on screen and by voice when a sharp bend or a verified
- * road-damage report is ahead on the analysed route. Distances are worked out on
- * the device; reports are refreshed from the backend.
+ * Safety alerts: warns on screen and by voice when a sharp bend, junction,
+ * verified road-damage report, or live on-device camera detection is ahead.
+ * Consumes shared incident updates from road_damage.js (no duplicate polling).
  */
 
 import { fetchRoadIncidents } from "./api.js";
 import { ROAD_DAMAGE_REFRESH_MS } from "./config.js";
 
 const WARN_DISTANCE_M = 200;
+const ADVISORY_DISTANCE_M = 150;
 const OFF_ROUTE_M = 60;
+const LIVE_ALERT_HOLD_MS = 4000;
 
 const text = document.getElementById("alert-text");
 const voice = document.getElementById("alert-voice");
 
 let points = [];
-let bends = [];
+let routeFeatures = [];
 const spoken = new Set();
 let reports = [];
 let hazards = [];
+let liveAlertUntil = 0;
+let sharedFeedActive = false;
 
 /** Verified reports lying on the current route. */
 function placeReports() {
@@ -31,13 +35,14 @@ function placeReports() {
         const spot = locate({ latitude, longitude });
         if (spot.offset > OFF_ROUTE_M) continue;
         const name = r.incident_type.replaceAll("_", " ").toLowerCase();
-        hazards.push({ id: `report-${r.id}`, along: spot.along, name });
+        hazards.push({ id: `report-${r.id}`, along: spot.along, name, level: "high", warnM: WARN_DISTANCE_M, speak: true });
     }
 }
 
-async function refreshReports() {
+async function refreshReportsFallback() {
+    if (sharedFeedActive) return;
     try {
-        reports = (await fetchRoadIncidents()).incidents;
+        reports = (await fetchRoadIncidents()).incidents ?? [];
         placeReports();
     } catch {
         // Keep the last known reports if the server cannot be reached.
@@ -65,51 +70,99 @@ function locate(p) {
     return best;
 }
 
-function say(message) {
+function setBanner(message, level = "none") {
+    if (!text) return;
+    text.textContent = message;
+    text.dataset.level = level;
+}
+
+function say(message, interrupt = false) {
     if (!voice?.checked || !window.speechSynthesis) return;
+    if (interrupt) window.speechSynthesis.cancel();
     window.speechSynthesis.speak(new SpeechSynthesisUtterance(message));
 }
+
+// Shared incident feed from road_damage.js avoids duplicate network requests.
+window.addEventListener("rg:incidents-updated", (event) => {
+    sharedFeedActive = true;
+    reports = event.detail?.incidents ?? [];
+    placeReports();
+});
+
+// Immediate on-device alert when the phone camera confirms a hazard in a 2-second window.
+window.addEventListener("rg:phone-detection", (event) => {
+    const label = event.detail?.label ?? "hazard";
+    const name = label.charAt(0).toUpperCase() + label.slice(1);
+    liveAlertUntil = Date.now() + LIVE_ALERT_HOLD_MS;
+    setBanner(`${name} detected ahead! Slow down.`, "high");
+    say(`${name} detected ahead. Slow down.`, true);
+});
 
 window.addEventListener("rg:analysis", (event) => {
     spoken.clear();
     points = event.detail?.points ?? [];
-    bends = (event.detail?.features ?? [])
-        .filter((f) => f.feature_type === "sharp_bend")
-        .map((f, i) => ({ id: `bend-${i}`, along: locate(f).along, name: "sharp bend" }));
+    routeFeatures = (event.detail?.features ?? []).map((f, i) => {
+        if (f.feature_type === "sharp_bend") {
+            return { id: `feat-${i}`, along: locate(f).along, name: "sharp bend", level: "high", warnM: WARN_DISTANCE_M, speak: true };
+        }
+        if (f.feature_type === "roundabout") {
+            return { id: `feat-${i}`, along: locate(f).along, name: "roundabout", level: "medium", warnM: ADVISORY_DISTANCE_M, speak: false };
+        }
+        if (f.feature_type === "intersection") {
+            return { id: `feat-${i}`, along: locate(f).along, name: "intersection", level: "medium", warnM: ADVISORY_DISTANCE_M, speak: false };
+        }
+        return { id: `feat-${i}`, along: locate(f).along, name: "bend", level: "medium", warnM: ADVISORY_DISTANCE_M, speak: false };
+    });
     placeReports();
-    text.textContent = points.length ? "No hazard nearby" : "No live alerts";
+    if (Date.now() > liveAlertUntil) {
+        setBanner(points.length ? "No hazard nearby" : "No live alerts", "none");
+    }
 });
 
 window.addEventListener("rg:gps-position", (event) => {
     const fix = event.detail;
     if (!fix?.usable || !points.length) return;
+    if (Date.now() < liveAlertUntil) return;
+
     const here = locate(fix);
     if (here.offset > OFF_ROUTE_M) {
-        text.textContent = "Off the route: alerts paused";
+        setBanner("Off the route: alerts paused", "none");
         return;
     }
-    let next = null;
-    [...bends, ...hazards].forEach((item) => {
+
+    let nextHigh = null;
+    let nextMedium = null;
+    for (const item of [...routeFeatures, ...hazards]) {
         const distance = item.along - here.along;
-        if (distance >= 0 && distance <= WARN_DISTANCE_M && (!next || distance < next.distance)) {
-            next = { ...item, distance };
+        if (distance < 0 || distance > item.warnM) continue;
+        if (item.level === "high" && (!nextHigh || distance < nextHigh.distance)) {
+            nextHigh = { ...item, distance };
+        } else if (item.level === "medium" && (!nextMedium || distance < nextMedium.distance)) {
+            nextMedium = { ...item, distance };
         }
-    });
+    }
+
+    const next = nextHigh ?? nextMedium;
     if (!next) {
-        text.textContent = "No hazard nearby";
+        setBanner("No hazard nearby", "none");
         return;
     }
+
     const name = next.name.charAt(0).toUpperCase() + next.name.slice(1);
-    text.textContent = `${name} in ${Math.round(next.distance / 10) * 10} m. Slow down.`;
-    if (!spoken.has(next.id)) {
+    const rounded = Math.round(next.distance / 10) * 10;
+    const action = next.level === "high" ? "Slow down." : "Proceed carefully.";
+    setBanner(`${name} in ${rounded} m. ${action}`, next.level);
+    if (next.speak && !spoken.has(next.id)) {
         spoken.add(next.id);
-        say(`${name} ahead. Slow down.`);
+        say(`${name} ahead. Slow down.`, true);
     }
 });
 
-refreshReports();
-setInterval(refreshReports, ROAD_DAMAGE_REFRESH_MS);
+// Fallback polling only if road_damage.js hasn't emitted a shared feed yet.
+setTimeout(refreshReportsFallback, 2500);
+setInterval(refreshReportsFallback, ROAD_DAMAGE_REFRESH_MS);
 
-// Browsers allow speech only after a user action, so confirm on the first tap.
+// Browsers allow speech only after a user action, so unlock on the first tap.
 voice?.addEventListener("change", () => say("Voice alerts on"));
 document.getElementById("gps-start")?.addEventListener("click", () => say("Alerts ready"));
+document.getElementById("drive-go")?.addEventListener("click", () => say("Driving alerts active"));

@@ -3,6 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#0b1120">
+    <link rel="manifest" href="manifest.json">
     <meta name="description" content="RoadGuard AI - AI-based road risk prediction and safety alert system.">
     <title>RoadGuard AI</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b1120'/%3E%3Ctext x='16' y='21' font-size='13' font-family='sans-serif' font-weight='700' text-anchor='middle' fill='%2338bdf8'%3ERG%3C/text%3E%3C/svg%3E">
@@ -77,6 +79,7 @@
                 <section class="card">
                     <h3 class="card-title">Camera reports</h3>
                     <label>Report password <input type="password" id="report-token" autocomplete="off"></label>
+                    <label>Backend URL (optional, for APK) <input type="url" id="api-url-input" placeholder="https://your-backend.example.com" autocomplete="off"></label>
                     <p id="status" class="card-note" role="status">Camera is off.</p>
                 </section>
                 <!-- Selected location -->
@@ -214,10 +217,10 @@
             </aside>
         </main>
 
-        <!-- Placeholder for a later stage -->
-                <section class="card" aria-labelledby="alert-title">
+        <!-- Live safety alerts banner -->
+                <section class="card card-alert" aria-labelledby="alert-title">
                     <h3 id="alert-title" class="card-title">Safety alerts</h3>
-                    <p id="alert-text" class="card-value" role="status" aria-live="assertive">No live alerts</p>
+                    <p id="alert-text" class="card-value" data-level="none" role="status" aria-live="assertive">No live alerts</p>
                     <label class="toggle-row">
                         <input type="checkbox" id="alert-voice" checked>
                         <span>Speak hazard warnings</span>

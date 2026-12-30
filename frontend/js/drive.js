@@ -7,19 +7,28 @@ const panels = document.querySelector(".side-panels");
 
 let driving = false;
 let needsRoute = false;
+let cameraRunning = false;
 let wakeLock = null;
 
 const press = (id) => {
-    if (!$(id).disabled) $(id).click();
+    const el = $(id);
+    if (el && !el.disabled) el.click();
 };
 
 async function keepAwake() {
     try {
         wakeLock = await navigator.wakeLock?.request("screen");
+        wakeLock?.addEventListener("release", () => {
+            wakeLock = null;
+        });
     } catch {
         wakeLock = null;
     }
 }
+
+window.addEventListener("rg:camera-state", (event) => {
+    cameraRunning = Boolean(event.detail?.running);
+});
 
 go.addEventListener("click", () => {
     driving = !driving;
@@ -28,13 +37,14 @@ go.addEventListener("click", () => {
         needsRoute = true;
         press("gps-start");
         press("ride-start");
-        if ($("toggle").textContent === "Start camera") press("toggle");
+        if (!cameraRunning) press("toggle");
         keepAwake();
     } else {
         press("gps-stop");
         press("ride-end");
-        if ($("toggle").textContent === "Stop camera") press("toggle");
+        if (cameraRunning) press("toggle");
         wakeLock?.release();
+        wakeLock = null;
     }
 });
 

@@ -7,7 +7,7 @@
  */
 
 import { ApiError, calculateRoute } from "./api.js";
-import { ROUTE_FIT_MAX_ZOOM } from "./config.js";
+import { GPS_MAX_ACCURACY_M, ROUTE_FIT_MAX_ZOOM } from "./config.js";
 import { clearRoute, fitToBounds, getMap, showRoute } from "./map.js";
 import { getGpsSnapshot } from "./gps.js";
 
@@ -111,7 +111,7 @@ function currentOrigin() {
     if (!tracking || !position) {
         return { error: "Start tracking first so the route can begin at your position." };
     }
-    if (position.accuracy > 1000) {
+    if (position.accuracy > GPS_MAX_ACCURACY_M) {
         return { error: "Your GPS position is too inaccurate for a route yet. Wait for a better fix." };
     }
     return { origin: { latitude: position.latitude, longitude: position.longitude } };
@@ -167,6 +167,7 @@ async function calculate() {
             clearSummary();
             lastRouteKey = null;
             currentRoute = null;
+            notifyRouteChanged();
             const message = error instanceof ApiError
                 ? error.message
                 : "Something went wrong while calculating the route.";

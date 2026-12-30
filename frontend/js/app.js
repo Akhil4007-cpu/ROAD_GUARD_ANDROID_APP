@@ -137,6 +137,28 @@ function initGpsControls() {
 
 apiUrlLabel.textContent = API_BASE_URL;
 
+const apiUrlInput = document.getElementById("api-url-input");
+if (apiUrlInput) {
+    try {
+        apiUrlInput.value = localStorage.getItem("rg-api-url") ?? "";
+    } catch {
+        apiUrlInput.value = "";
+    }
+    apiUrlInput.addEventListener("change", () => {
+        const val = apiUrlInput.value.trim().replace(/\/+$/, "");
+        try {
+            if (val && /^https?:\/\//i.test(val)) {
+                localStorage.setItem("rg-api-url", val);
+            } else {
+                localStorage.removeItem("rg-api-url");
+            }
+        } catch {
+            // Ignore storage errors.
+        }
+        window.location.reload();
+    });
+}
+
 // The map is created once by search.js, which owns the map notice.
 
 initGpsControls();

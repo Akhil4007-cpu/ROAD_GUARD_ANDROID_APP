@@ -18,6 +18,12 @@ let resultsLayer = null;
 let selectedMarker = null;
 let resizeObserver = null;
 
+function textNodeEl(text) {
+    const span = document.createElement("span");
+    span.textContent = String(text ?? "");
+    return span;
+}
+
 /** Build a small, theme-matched marker. Uses HTML/CSS instead of image files. */
 function markerIcon(className) {
     return L.divIcon({
@@ -197,9 +203,9 @@ export function showRoute(geometry, points) {
         keyboard: false,
     }).addTo(layer);
 
-    // Keep the destination marker's name in its tooltip, built from text, not HTML.
-    destMarker.bindTooltip(points.destination.name, { direction: "top" });
-    startMarker.bindTooltip("Start", { direction: "top" });
+    // Keep tooltips as text nodes, never raw HTML from external services.
+    destMarker.bindTooltip(textNodeEl(points.destination.name), { direction: "top" });
+    startMarker.bindTooltip(textNodeEl("Start"), { direction: "top" });
 
     return line.getBounds();
 }
@@ -383,7 +389,7 @@ export const showRoadDamageLayer = {
             fillOpacity: verified ? 0.9 : 0.35,
             dashArray: verified ? null : "3 3",
         });
-        marker.bindTooltip(label);
+        marker.bindTooltip(textNodeEl(label));
         marker.on("click", () => onSelect && onSelect());
         marker.addTo(layer);
     },
@@ -401,7 +407,7 @@ export const showRoadDamageLayer = {
             fillOpacity: 0.15,
             interactive: true,
         });
-        circle.bindTooltip(label);
+        circle.bindTooltip(textNodeEl(label));
         circle.addTo(layer);
     },
 };

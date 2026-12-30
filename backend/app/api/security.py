@@ -29,7 +29,7 @@ def require_admin(
     request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
 ) -> None:
-    """Raise 401 unless the request carries the configured admin token.
+    """Raise 503 if no admin token is configured, or 401 unless the request carries it.
 
     Raises:
         HTTPException: 503 when no admin token is configured, 401 when the token is missing or wrong.

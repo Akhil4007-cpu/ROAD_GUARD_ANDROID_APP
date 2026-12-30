@@ -85,14 +85,20 @@ function onPosition(position) {
     const map = getMap();
     if (!map) return;
 
-    const { latitude, longitude, accuracy } = position.coords;
+    const { latitude, longitude, accuracy, heading } = position.coords;
     if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || !Number.isFinite(accuracy)) {
         return;
     }
     // Very inaccurate fixes are reported, but not drawn as a precise position.
     const usable = accuracy <= GPS_MAX_ACCURACY_M;
 
-    lastPosition = { latitude, longitude, accuracy, timestamp: position.timestamp };
+    lastPosition = {
+        latitude,
+        longitude,
+        accuracy,
+        heading: Number.isFinite(heading) ? heading : null,
+        timestamp: position.timestamp,
+    };
     emit("position", { ...lastPosition, usable });
     window.dispatchEvent(new CustomEvent(GPS_POSITION_EVENT, { detail: { ...lastPosition, usable } }));
 

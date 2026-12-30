@@ -21,6 +21,7 @@ import {
     VEHICLE_POSITION_TOKEN,
 } from "./config.js";
 import { getGpsSnapshot, GPS_POSITION_EVENT } from "./gps.js";
+import { getActiveRideId } from "./ride.js";
 import { showRoadDamageLayer, clearRoadDamageLayer, setRoadDamageVisible } from "./map.js";
 
 const els = {
@@ -28,7 +29,6 @@ const els = {
     modelStatus: document.getElementById("rd-model-status"),
     detectionStatus: document.getElementById("rd-detection-status"),
     detections: document.getElementById("rd-detections"),
-    events: document.getElementById("rd-events"),
     incidents: document.getElementById("rd-incidents"),
     incidentDetail: document.getElementById("rd-incident-detail"),
     hotspots: document.getElementById("rd-hotspots"),
@@ -209,18 +209,18 @@ function drawMap(incidents, hotspots) {
     });
 }
 
-/** Forward the latest GPS fix, at most every VEHICLE_POSITION_MIN_MS. */
+/** Forward the latest usable GPS fix, at most every VEHICLE_POSITION_MIN_MS. */
 async function forwardPosition() {
+    if (!VEHICLE_POSITION_TOKEN) return;
     const snapshot = getGpsSnapshot();
     const fix = snapshot?.position;
     if (!fix || !Number.isFinite(fix.latitude) || !Number.isFinite(fix.longitude)) return;
+    if (Number.isFinite(fix.accuracy) && fix.accuracy > 1000) return;
     const now = Date.now();
     if (now - lastPostedAt < VEHICLE_POSITION_MIN_MS) return;
     lastPostedAt = now;
-    const result = await postVehiclePosition(fix, VEHICLE_POSITION_TOKEN, null);
-    if (result.reason === "not-configured") {
-        setMessage("Position is not forwarded: set VEHICLE_POSITION_TOKEN in frontend/js/config.js.", "info");
-    } else if (!result.ok && result.reason === "rejected" && result.status === 401) {
+    const result = await postVehiclePosition(fix, VEHICLE_POSITION_TOKEN, getActiveRideId());
+    if (!result.ok && result.reason === "rejected" && result.status === 401) {
         setMessage("The server rejected the vehicle-position token.", "error");
     }
 }
@@ -237,6 +237,7 @@ export async function refreshRoadDamage() {
         renderIncidents(incidentsBody.incidents);
         renderHotspots(hotspotsBody.hotspots);
         drawMap(incidentsBody.incidents, hotspotsBody.hotspots);
+        window.dispatchEvent(new CustomEvent("rg:incidents-updated", { detail: { incidents: incidentsBody.incidents } }));
         setMessage("Road-damage data updated.", "success");
     } catch (error) {
         setMessage(error instanceof ApiError ? error.message : "Could not load road-damage data.", "error");
@@ -259,6 +260,7 @@ export function initRoadDamage() {
         pageVisible = document.visibilityState === "visible";
     });
     window.addEventListener(GPS_POSITION_EVENT, forwardPosition);
+    window.addEventListener("rg:report-saved", refreshRoadDamage);
     refreshRoadDamage();
     scheduleRefresh();
 }

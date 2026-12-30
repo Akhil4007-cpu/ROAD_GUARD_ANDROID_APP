@@ -20,6 +20,15 @@ let activeRide = null;
 let busy = false;
 let timer = null;
 
+/** Current active ride session id, or null. */
+export function getActiveRideId() {
+    return activeRide?.id ?? null;
+}
+
+function notifyRideChanged() {
+    window.dispatchEvent(new CustomEvent("rg:ride-changed", { detail: { ride: activeRide } }));
+}
+
 function formatElapsed(seconds) {
     const h = Math.floor(seconds / 3600);
     const m = Math.floor((seconds % 3600) / 60);
@@ -81,6 +90,7 @@ async function onStart() {
     await withBusy(async () => {
         try {
             activeRide = await startRide();
+            notifyRideChanged();
             setMessage("Ride started.", "success");
             startTicking();
         } catch (error) {
@@ -96,6 +106,7 @@ async function onClose(action) {
         try {
             await closeRide(activeRide.id, action);
             activeRide = null;
+            notifyRideChanged();
             stopTicking();
             setMessage(verb, "success");
         } catch (error) {
@@ -110,6 +121,7 @@ async function onClose(action) {
 async function syncActive() {
     try {
         activeRide = await fetchActiveRide();
+        notifyRideChanged();
         if (activeRide) startTicking();
         else stopTicking();
     } catch (error) {
