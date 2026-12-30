@@ -98,6 +98,23 @@ window.addEventListener("rg:phone-detection", (event) => {
     say(`${name} detected ahead. Slow down.`, true);
 });
 
+// Local BDD100K proximity alert for close pedestrians, riders, bikes, or vehicles.
+window.addEventListener("rg:traffic-detection", (event) => {
+    if (Date.now() < liveAlertUntil) return; // Don't override an urgent road-damage alert.
+    const kind = event.detail?.kind ?? "vehicle";
+    const level = event.detail?.level ?? "medium";
+    const label = event.detail?.label ?? kind;
+    const display = label.charAt(0).toUpperCase() + label.slice(1);
+    liveAlertUntil = Date.now() + 3000;
+    if (kind === "pedestrian") {
+        setBanner(`${display} close ahead! Slow down.`, "high");
+        say(`${display} ahead. Slow down.`, true);
+    } else {
+        setBanner(`${display} close ahead. Keep distance.`, level);
+        say(`${display} close ahead.`, false);
+    }
+});
+
 window.addEventListener("rg:analysis", (event) => {
     spoken.clear();
     points = event.detail?.points ?? [];

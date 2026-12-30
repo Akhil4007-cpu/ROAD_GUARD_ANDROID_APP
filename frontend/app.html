@@ -86,6 +86,12 @@
                         <button type="button" id="api-url-save" class="btn-primary">Save</button>
                     </div>
                     <p id="api-url-current" class="card-note"></p>
+                    <label for="detect-mode">Detection mode</label>
+                    <select id="detect-mode">
+                        <option value="both" selected>Both: Pothole + Traffic (BDD100K)</option>
+                        <option value="traffic">Traffic only: Cars, People, Signs (BDD100K)</option>
+                        <option value="damage">Pothole only: Potholes, Cracks, Manholes</option>
+                    </select>
                     <p id="status" class="card-note" role="status">Camera is off.</p>
                 </section>
                 <!-- Selected location -->

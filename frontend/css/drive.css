@@ -253,7 +253,8 @@ html, body.drive { height: 100%; margin: 0; overflow: hidden; -webkit-tap-highli
 }
 .drive .side-panels input[type="password"],
 .drive .side-panels input[type="url"],
-.drive .side-panels input[type="text"] {
+.drive .side-panels input[type="text"],
+.drive .side-panels select {
     width: 100%;
     min-height: 44px;
     padding: 8px 12px;
@@ -264,7 +265,8 @@ html, body.drive { height: 100%; margin: 0; overflow: hidden; -webkit-tap-highli
     font-size: 0.92rem;
     outline: none;
 }
-.drive .side-panels input:focus {
+.drive .side-panels input:focus,
+.drive .side-panels select:focus {
     border-color: #38bdf8;
     box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25);
 }
