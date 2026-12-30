@@ -128,6 +128,9 @@ function selectFeature(index) {
 }
 
 function renderResult(result) {
+    window.dispatchEvent(new CustomEvent("rg:analysis", {
+        detail: { features: result.features, points: getRouteGeometry()?.points ?? [] },
+    }));
     current = { routeKey: current?.routeKey ?? null, result };
     els.summary.hidden = false;
     els.advisory.textContent = ADVISORY_LABEL[result.overall_advisory] ?? result.overall_advisory;
@@ -160,6 +163,7 @@ function renderResult(result) {
 
 /** Forget the analysis, e.g. when the route changes. */
 export function clearAnalysis() {
+    window.dispatchEvent(new CustomEvent("rg:analysis"));
     current = null;
     clearAnalysisMarkers();
     els.summary.hidden = true;
