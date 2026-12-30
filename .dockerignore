@@ -1,0 +1,16 @@
+.git
+.venv
+.pytest_cache
+__pycache__
+*.pyc
+backend/.env
+data/*.db*
+data/evidence
+models
+frontend
+node_modules
+www
+android
+tests
+voice_alerts
+project_structure.txt
