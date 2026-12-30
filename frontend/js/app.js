@@ -29,9 +29,10 @@ function setStatus(state, message) {
 
 async function refreshHealth() {
     if (NEEDS_API_URL) {
-        setStatus("is-error", "Tap to set Backend URL in Details");
+        setStatus("is-error", "Set Backend URL in Details");
         return;
     }
+    if (document.visibilityState !== "visible") return;
     setStatus("is-checking", "Checking backend…");
     const { state, message } = await fetchHealth();
     setStatus(state === "healthy" ? "is-healthy" : "is-error", message);
@@ -193,7 +194,9 @@ statusBox?.addEventListener("click", () => {
     const menu = document.getElementById("drive-menu");
     if (panels && menu && !panels.classList.contains("is-open")) {
         panels.classList.add("is-open");
+        document.body.classList.add("sheet-open");
         menu.setAttribute("aria-expanded", "true");
+        window.dispatchEvent(new CustomEvent("rg:details-opened"));
         apiUrlInput?.focus();
     }
 });
@@ -209,3 +212,6 @@ initRoadDamage();
 
 refreshHealth();
 setInterval(refreshHealth, HEALTH_REFRESH_MS);
+document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") refreshHealth();
+});

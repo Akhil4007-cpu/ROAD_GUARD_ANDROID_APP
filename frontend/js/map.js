@@ -61,8 +61,10 @@ export function initMap(containerId, handlers) {
     const tiles = L.tileLayer(MAP_TILE_URL, {
         maxZoom: MAP_MAX_ZOOM,
         attribution: MAP_ATTRIBUTION,
-        // Reduce the chance of blank tiles when the page is slow to load.
+        // Reduce blank tiles and keep pinch-zoom smooth on mobile WebViews.
         keepBuffer: 2,
+        updateWhenIdle: true,
+        updateWhenZooming: false,
     });
     tiles.on("tileerror", handlers.onTileError);
     tiles.on("load", handlers.onTileLoad);

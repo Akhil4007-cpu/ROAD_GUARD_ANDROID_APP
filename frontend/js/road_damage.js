@@ -226,19 +226,21 @@ async function forwardPosition() {
     }
 }
 
-export async function refreshRoadDamage() {
+export async function refreshRoadDamage(includeStatus = false) {
     if (NEEDS_API_URL) {
         setMessage("Set Backend URL in Details to sync road damage.", "info");
         return;
     }
     try {
-        const [status, incidentsBody, hotspotsBody] = await Promise.all([
-            fetchRoadDamageStatus(),
-            fetchRoadIncidents(),
-            fetchRoadHotspots(),
-        ]);
-        renderCamera(status.camera, status.model);
-        renderDetections(status.events);
+        const panelsOpen = document.querySelector(".side-panels")?.classList.contains("is-open") ?? true;
+        const shouldFetchStatus = includeStatus || panelsOpen || !document.body.classList.contains("drive");
+        const tasks = [fetchRoadIncidents(), fetchRoadHotspots()];
+        if (shouldFetchStatus) tasks.push(fetchRoadDamageStatus());
+        const [incidentsBody, hotspotsBody, status] = await Promise.all(tasks);
+        if (status) {
+            renderCamera(status.camera, status.model);
+            renderDetections(status.events);
+        }
         renderIncidents(incidentsBody.incidents);
         renderHotspots(hotspotsBody.hotspots);
         drawMap(incidentsBody.incidents, hotspotsBody.hotspots);
@@ -259,13 +261,15 @@ function scheduleRefresh() {
 /** Wire the panel. Call once at start-up. Map layers are created when the map exists. */
 export function initRoadDamage() {
     if (!els.refresh) return;
-    els.refresh.addEventListener("click", refreshRoadDamage);
+    els.refresh.addEventListener("click", () => refreshRoadDamage(true));
     els.toggle.addEventListener("change", () => setRoadDamageVisible(els.toggle.checked));
     document.addEventListener("visibilitychange", () => {
         pageVisible = document.visibilityState === "visible";
+        if (pageVisible) refreshRoadDamage(false);
     });
+    window.addEventListener("rg:details-opened", () => refreshRoadDamage(true));
     window.addEventListener(GPS_POSITION_EVENT, forwardPosition);
-    window.addEventListener("rg:report-saved", refreshRoadDamage);
-    refreshRoadDamage();
+    window.addEventListener("rg:report-saved", () => refreshRoadDamage(false));
+    refreshRoadDamage(false);
     scheduleRefresh();
 }

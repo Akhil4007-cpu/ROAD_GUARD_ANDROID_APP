@@ -23,6 +23,8 @@ const pixels = SIZE * SIZE;
 const tensorBuffer = new Float32Array(3 * pixels);
 
 ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/";
+// Single-threaded WASM avoids SharedArrayBuffer fallback overhead in Android WebViews.
+ort.env.wasm.numThreads = 1;
 
 let session = null;
 let stream = null;
@@ -82,7 +84,6 @@ async function loop(active) {
     const { tensor, scale, left, top } = prepare(vw, vh);
     const drawScaleX = view.width / vw;
     const drawScaleY = view.height / vh;
-    photoContext.drawImage(video, 0, 0, photo.width, photo.height);
     screen.drawImage(video, 0, 0, view.width, view.height);
 
     const output = await session.run({ [session.inputNames[0]]: tensor });
@@ -90,6 +91,10 @@ async function loop(active) {
     const result = output[session.outputNames[0]];
     const found = decode(result.data, result.dims[2], result.dims[1]);
 
+    // Copy the clean full-resolution snapshot ONLY when a detection is actually present.
+    if (found.length) {
+        photoContext.drawImage(video, 0, 0, photo.width, photo.height);
+    }
     report(found, photo);
 
     if (found.length) {
@@ -107,8 +112,8 @@ async function loop(active) {
 
     const elapsed = Math.round(performance.now() - started);
     status.textContent = `${found.length} found · ${elapsed} ms per frame`;
-    // Adaptive pause: responsive on fast devices, cooler on slower phones.
-    const delay = elapsed > 250 ? 100 : 50;
+    // Adaptive pause keeps touch input, map panning, and heat balanced on phones.
+    const delay = Math.max(40, Math.min(200, Math.round(elapsed * 0.35)));
     setTimeout(() => loop(active), delay);
 }
 
@@ -125,7 +130,11 @@ async function start() {
     toggle.disabled = true;
     status.textContent = "Loading model…";
     try {
-        session ??= await ort.InferenceSession.create("models/pothole.onnx");
+        session ??= await ort.InferenceSession.create("models/pothole.onnx", {
+            executionProviders: ["wasm"],
+            graphOptimizationLevel: "all",
+        });
+        status.textContent = "Starting camera…";
         stream = await navigator.mediaDevices.getUserMedia({
             video: { facingMode: "environment", width: { ideal: 640 }, height: { ideal: 480 } },
             audio: false,

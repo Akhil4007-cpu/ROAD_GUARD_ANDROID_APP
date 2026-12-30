@@ -33,6 +33,7 @@ window.addEventListener("rg:camera-state", (event) => {
 go.addEventListener("click", () => {
     driving = !driving;
     go.textContent = driving ? "Stop" : "Go";
+    go.dataset.driving = driving ? "true" : "false";
     if (driving) {
         needsRoute = true;
         press("gps-start");
@@ -61,7 +62,10 @@ window.addEventListener("rg:route-changed", (event) => {
 });
 
 menu.addEventListener("click", () => {
-    menu.setAttribute("aria-expanded", String(panels.classList.toggle("is-open")));
+    const open = panels.classList.toggle("is-open");
+    menu.setAttribute("aria-expanded", String(open));
+    document.body.classList.toggle("sheet-open", open);
+    if (open) window.dispatchEvent(new CustomEvent("rg:details-opened"));
 });
 
 $("view").addEventListener("click", () => $("view").classList.toggle("is-large"));

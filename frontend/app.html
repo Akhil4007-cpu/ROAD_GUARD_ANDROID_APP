@@ -52,7 +52,7 @@
                                 class="search-input"
                                 type="search"
                                 name="q"
-                                placeholder="Search a place, e.g. Gachibowli, Hyderabad"
+                                placeholder="Search destination…"
                                 autocomplete="off"
                                 spellcheck="false"
                                 maxlength="200"
@@ -78,10 +78,11 @@
             <aside class="side-panels">
                 <section class="card">
                     <h3 class="card-title">Camera reports</h3>
-                    <label>Report password <input type="password" id="report-token" autocomplete="off"></label>
+                    <label for="report-token">Report password</label>
+                    <input type="password" id="report-token" placeholder="Enter REPORT_TOKEN" autocomplete="off">
                     <label for="api-url-input">Backend URL (for phone/APK)</label>
                     <div class="api-url-row">
-                        <input type="url" id="api-url-input" placeholder="http://192.168.1.5:8000" autocomplete="off" inputmode="url">
+                        <input type="url" id="api-url-input" placeholder="https://your-backend.onrender.com" autocomplete="off" inputmode="url">
                         <button type="button" id="api-url-save" class="btn-primary">Save</button>
                     </div>
                     <p id="api-url-current" class="card-note"></p>
